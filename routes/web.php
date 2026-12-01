@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AnalyticsController as AdminAnalyticsController;
+use App\Http\Controllers\Admin\CatalogueController as AdminCatalogueController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Storefront\BookController;
@@ -34,6 +35,16 @@ Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->n
 Route::middleware(['auth', 'permission:dashboard.view'])->prefix('admin')->name('admin.')->group(function () {
     // Analytics JSON endpoint (data only) — consumed by the merged Dashboard module.
     Route::get('/analytics/data', [AdminAnalyticsController::class, 'index'])->name('analytics.data');
+
+    // Catalogue JSON endpoint + resourceful CRUD for the Catalogue module.
+    Route::get('/catalogue/data', [AdminCatalogueController::class, 'index'])
+        ->middleware('permission:catalogue.view')
+        ->name('catalogue.data');
+    Route::post('/catalogue', [AdminCatalogueController::class, 'store'])->name('catalogue.store');
+    Route::put('/catalogue/{book}', [AdminCatalogueController::class, 'update'])->name('catalogue.update');
+    Route::delete('/catalogue/{book}', [AdminCatalogueController::class, 'destroy'])
+        ->middleware('permission:catalogue.delete')
+        ->name('catalogue.destroy');
 
     // One real route per admin module so navigation no longer relies on # hashes.
     Route::get('/', [AdminDashboardController::class, 'index'])->name('dashboard');

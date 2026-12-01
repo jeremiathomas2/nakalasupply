@@ -4,6 +4,11 @@
 <script>
 const D = @json($dashboard);
 const ANALYTICS_URL = @json(route('admin.analytics.data'));
+const CATALOGUE = {
+  data: @json(route('admin.catalogue.data')),
+  store: @json(route('admin.catalogue.store')),
+  item: @json(route('admin.catalogue.update', ['book' => '__ID__']))
+};
 const URLS = D.urls || {};
 const DAY = D.daily || {};
 const revA = DAY.revenue || [], ordA = DAY.orders || [], pendA = DAY.pending || [], delivA = DAY.delivered || [], newcA = DAY.newCustomers || [];
@@ -15,6 +20,8 @@ Object.assign(T.en,{anSub:"Live performance, trends and activity from your datab
 Object.assign(T.sw,{anSub:"Utendaji, mienendo na shughuli halisi kutoka hifadhidata yako.",anPeriod:"Kipindi",anFrom:"Kutoka",anTo:"Hadi",anStatus:"Hali",anCategory:"Kategoria",anAll:"Zote",anCompare:"Linganisha",anOn:"Ndiyo",anOff:"Hapana",anReset:"Weka upya",anExport:"Hamisha CSV",anRevenue:"Mapato",anOrdersK:"Oda",anCompleted:"Oda zilizokamilika",anPendingK:"Oda zinazosubiri",anAov:"Thamani ya wastani ya oda",anNewCust:"Wateja wapya",anVs:"iliyopita",anTrendTitle:"Mwenendo wa utendaji",anPrevOrders:"Kipindi kilichopita",anArea:"Eneo",anLine:"Mstari",anBar:"Nguzo",anDist:"Mgawanyo",anByStatus:"Oda kwa hali",anByPayment:"Hali ya malipo",anByCategory:"Mapato kwa kategoria",anComp:"Uchanganuzi linganishi",anMoM:"Mwezi huu dhidi ya uliopita",anYoY:"Mwaka huu dhidi ya uliopita",anCatCompare:"Mapato kwa kategoria (siku 30 dhidi ya zilizopita)",anRegions:"Oda kwa mkoa",anCurrent:"Sasa",anPrevious:"Iliyopita",anActivity:"Maarifa ya shughuli",anHeat:"Shughuli za oda kwa siku na saa",anPeakHour:"Saa ya kilele",anPeakDay:"Siku ya kilele",anBusiest:"Siku yenye shughuli nyingi",anLast7:"Siku 7 zilizopita",anDrivers:"Utendaji wa usafirishaji",anAssigned:"Zilizopewa",anDeliveredLbl:"Zilizowasilishwa",anFunnel:"Mkondo wa oda",fPlaced:"Zilizowekwa",fPaid:"Zilizolipwa",fDispatched:"Zilizotumwa",fDelivered:"Zilizowasilishwa",anTable:"Takwimu za kina",anTableHint:"Kwa kila chapisho katika kipindi kilichochaguliwa",anSearch:"Tafuta machapisho…",anRows:"safu",anShowing:"Inaonyesha",anOf:"kati ya",colTitle:"Chapisho",colCategory:"Kategoria",colOrders:"Oda",colUnits:"Vitengo",colRevenue:"Mapato",colCompleted:"Zilizokamilika",colPending:"Zinasubiri",colFailed:"Zilizoshindwa",colShare:"Sehemu",colGrowth:"Ukuaji",anError:"Imeshindwa kupakia takwimu.",anErrorSub:"Kuna hitilafu. Tafadhali jaribu tena.",anRetry:"Jaribu tena",anNoData:"Hakuna data kwa chaguo hili",anExported:"Hamisho liko tayari",anTotal:"Jumla",pPaid:"Zilizolipwa",pPending:"Zinasubiri",pFailed:"Zilizoshindwa",pRefunded:"Zilizorejeshwa",anDrillHint:"Kidokezo: gusa sehemu au nguzo ili kuchuja dashibodi.",r_today:"Leo",r_yesterday:"Jana",r_7d:"Siku 7 zilizopita",r_30d:"Siku 30 zilizopita",r_90d:"Siku 90 zilizopita",r_this_month:"Mwezi huu",r_last_month:"Mwezi uliopita",r_this_year:"Mwaka huu",r_custom:"Kipindi maalum"});
 Object.assign(T.en,{grpOverview:"Overview",grpSales:"Sales & customers",grpCatalogue:"Catalogue & stock",grpOperations:"Operations",grpFinance:"Finance",grpSystem:"Administration",notifTitle:"Notifications",notifClear:"Clear",notifEmpty:"You're all caught up.",notifCleared:"Notifications cleared",notifApproval:"Payment to confirm",notifLow:"{n} low-stock titles",notifLowSub:"Reorder soon to avoid stock-outs",notifOrder:"New order",accDashboard:"Dashboard",accSettings:"Settings",accAccess:"Users & access",accLogout:"Log out",mClose:"Close",mCancel:"Cancel",mNewOrder:"New order",mAddBook:"Add publication",mReceiveStock:"Receive stock",mAssignCourier:"Assign courier",mCustomer:"Customer name",mEmail:"Email",mPhone:"Phone",mBook:"Publication",mBookPh:"Title or ISBN",mQty:"Quantity",mNotes:"Notes",mNotesPh:"Delivery instructions, coupon…",mDemoNote:"Demo form — no records are created.",mCreateOrder:"Create order",mTitle:"Title",mSku:"SKU",mPrice:"Price (TZS)",mStock:"Opening stock",mStatus:"Status",mPublished:"Published",mDraft:"Draft",mSaveBook:"Save publication",mBookOrSku:"Publication or SKU",mBookOrSkuPh:"Title or SKU",mQtyReceived:"Quantity received",mWarehouse:"Warehouse",mReceive:"Receive stock",mOrderNo:"Order number",mCourier:"Courier",mCourierPh:"Driver or fleet",mZone:"Zone / city",mAssign:"Assign courier",mSubmitted:"Form submitted"});
 Object.assign(T.sw,{grpOverview:"Muhtasari",grpSales:"Mauzo na wateja",grpCatalogue:"Katalogi na stoo",grpOperations:"Utekelezaji",grpFinance:"Fedha",grpSystem:"Utawala",notifTitle:"Taarifa",notifClear:"Futa",notifEmpty:"Hakuna taarifa mpya.",notifCleared:"Taarifa zimefutwa",notifApproval:"Malipo ya kuthibitisha",notifLow:"Vitabu {n} vinavyoisha",notifLowSub:"Agiza upya kabla ya kuisha",notifOrder:"Oda mpya",accDashboard:"Dashibodi",accSettings:"Mipangilio",accAccess:"Watumiaji na ruhusa",accLogout:"Toka",mClose:"Funga",mCancel:"Ghairi",mNewOrder:"Oda mpya",mAddBook:"Ongeza chapisho",mReceiveStock:"Pokea stoo",mAssignCourier:"Mpe msafirishaji",mCustomer:"Jina la mteja",mEmail:"Barua pepe",mPhone:"Simu",mBook:"Chapisho",mBookPh:"Kichwa au ISBN",mQty:"Idadi",mNotes:"Maelezo",mNotesPh:"Maelekezo ya usafirishaji, kuponi…",mDemoNote:"Fomu ya majaribio — hakuna rekodi zinaundwa.",mCreateOrder:"Unda oda",mTitle:"Kichwa",mSku:"SKU",mPrice:"Bei (TZS)",mStock:"Stoo ya kuanzia",mStatus:"Hali",mPublished:"Imechapishwa",mDraft:"Rasimu",mSaveBook:"Hifadhi chapisho",mBookOrSku:"Chapisho au SKU",mBookOrSkuPh:"Kichwa au SKU",mQtyReceived:"Idadi iliyopokelewa",mWarehouse:"Ghala",mReceive:"Pokea stoo",mOrderNo:"Namba ya oda",mCourier:"Msafirishaji",mCourierPh:"Dereva au kampuni",mZone:"Kanda / jiji",mAssign:"Mpe msafirishaji",mSubmitted:"Fomu imetumwa"});
+Object.assign(T.en,{catSub:"Manage publications, pricing and stock.",catNew:"Add publication",catEdit:"Edit",catDelete:"Delete",catConfirmTitle:"Confirm deletion",catConfirmMsg:'Delete "{title}"? An administrator can restore it later.',catCreated:"Publication created",catUpdated:"Publication updated",catDeleted:"Publication deleted",catExported:"Export ready",catInvalid:"Please check the highlighted fields.",catForbidden:"You do not have permission to do that.",catError:"Something went wrong. Please try again.",catNone:"— None —",catSearchPh:"Search title, SKU or ISBN…",catStock:"Stock",catStockIn:"In stock",catStockLow:"Low stock",catStockOut:"Out of stock",catRowsLbl:"Rows",catColTitle:"Publication",catColSku:"SKU",catColAuthor:"Author",catColCategory:"Category",catColPrice:"Price",catColStock:"Stock",catColStatus:"Status",catColUpdated:"Updated",catColActions:"Actions",catAvailability:"Availability",catTotal:"Publications",catPublished:"Published",catLow:"Low stock",catOut:"Out of stock",catUnits:"Units on hand",mEditBook:"Edit publication",mSubtitle:"Subtitle",mIsbn:"ISBN",mAuthor:"Author",mCategory:"Category",mPublisher:"Publisher",mSalePrice:"Sale price (TZS)",mCostPrice:"Cost price (TZS)",mAvailability:"Availability",mLanguage:"Language",mDescription:"Description",mFlags:"Flags",mFeatured:"Featured",mBestseller:"Bestseller",mNewArrival:"New arrival",mDelete:"Delete",mConfirmTitle:"Confirm deletion",stDraft:"Draft",stReview:"In review",stApproved:"Approved",stPublished:"Published",stScheduled:"Scheduled",stUnpublished:"Unpublished",stArchived:"Archived",avInStock:"In stock",avLowStock:"Low stock",avOutOfStock:"Out of stock",avPreOrder:"Pre-order",avComingSoon:"Coming soon",avDiscontinued:"Discontinued"});
+Object.assign(T.sw,{catSub:"Simamia machapisho, bei na stoo.",catNew:"Ongeza chapisho",catEdit:"Hariri",catDelete:"Futa",catConfirmTitle:"Thibitisha ufutaji",catConfirmMsg:'Futa "{title}"? Msimamizi anaweza kuirejesha baadaye.',catCreated:"Chapisho limeundwa",catUpdated:"Chapisho limesasishwa",catDeleted:"Chapisho limefutwa",catExported:"Hamisho liko tayari",catInvalid:"Tafadhali angalia sehemu zilizoonyeshwa.",catForbidden:"Hauna ruhusa ya kufanya hivi.",catError:"Kuna hitilafu. Tafadhali jaribu tena.",catNone:"— Hakuna —",catSearchPh:"Tafuta kichwa, SKU au ISBN…",catStock:"Stoo",catStockIn:"Ipo stoo",catStockLow:"Stoo ndogo",catStockOut:"Hakuna stoo",catRowsLbl:"Safu",catColTitle:"Chapisho",catColSku:"SKU",catColAuthor:"Mwandishi",catColCategory:"Kategoria",catColPrice:"Bei",catColStock:"Stoo",catColStatus:"Hali",catColUpdated:"Imesasishwa",catColActions:"Vitendo",catAvailability:"Upatikanaji",catTotal:"Machapisho",catPublished:"Imechapishwa",catLow:"Stoo ndogo",catOut:"Hakuna stoo",catUnits:"Vitengo vilivyopo",mEditBook:"Hariri chapisho",mSubtitle:"Kichwa kidogo",mIsbn:"ISBN",mAuthor:"Mwandishi",mCategory:"Kategoria",mPublisher:"Mchapishaji",mSalePrice:"Bei ya punguzo (TZS)",mCostPrice:"Bei ya gharama (TZS)",mAvailability:"Upatikanaji",mLanguage:"Lugha",mDescription:"Maelezo",mFlags:"Alama",mFeatured:"Iliyoangaziwa",mBestseller:"Inayouzwa zaidi",mNewArrival:"Mpya",mDelete:"Futa",mConfirmTitle:"Thibitisha ufutaji",stDraft:"Rasimu",stReview:"Inakaguliwa",stApproved:"Imeidhinishwa",stPublished:"Imechapishwa",stScheduled:"Imepangwa",stUnpublished:"Haijachapishwa",stArchived:"Imehifadhiwa",avInStock:"Ipo stoo",avLowStock:"Stoo ndogo",avOutOfStock:"Hakuna stoo",avPreOrder:"Agiza kwanza",avComingSoon:"Inakuja",avDiscontinued:"Imesitishwa",mCoverImages:"Picha za jalada",mFrontImage:"Jalada la mbele",mBackImage:"Jalada la nyuma",mImport:"Ingiza",mNoFile:"Hakuna faili",mImageHint:"Bandika kiungo cha picha au ingiza faili (kiwango cha juu 5MB)."});
 const ICON={dashboard:"M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z",catalogue:"M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM8 7h7",orders:"M6 6h15l-2 9H8zM6 6L5 3H2M9 20h.01M18 20h.01",inventory:"M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8",warehouse:"M3 21V9l9-6 9 6v12M8 21v-7h8v7",procurement:"M9 3h6v3H9zM6 5H5v16h14V5h-1M9 12h6M9 16h4",fulfillment:"M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4",delivery:"M2 6h12v10H2zM14 9h4l3 3v4h-7M6 19.5h.01M17 19.5h.01",customers:"M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M9.5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M21 21v-2a4 4 0 0 0-3-3.9",promotions:"M3 12V3h9l9 9-9 9zM7.5 7.5h.01",reviews:"M12 2l3 7 7 .6-5.3 4.7L18.2 22 12 18.3 5.8 22l1.5-7.7L2 9.6 9 9z",finance:"M3 7h16a2 2 0 0 1 2 2v10H5a2 2 0 0 1-2-2zM3 7l2-3h12M16 14h2",access:"M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",settings:"M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M14 4v4M8 10v4M16 16v4"};
 const ico=p=>`<svg class="i" viewBox="0 0 24 24"><path d="${p}"/></svg>`;
 const NAV_GROUPS=[["grpSales",["orders","customers","promotions","reviews"]],["grpCatalogue",["catalogue","inventory","warehouse","procurement"]],["grpOperations",["fulfillment","delivery"]],["grpFinance",["finance"]],["grpSystem",["access","settings"]]];
@@ -82,7 +89,6 @@ function listView(v){
  else if(v==="inventory"){c=["titleC","skuC","onHand","reserved","loc","reorder"];r=(D.inventory||[]).filter(f).map(x=>[x[0],x[1],`<b class="${x[2]<=x[5]?"down":""}">${x[2]}</b>`,x[3],x[4],x[5]])}
  else if(v==="delivery"){c=["order","zone","courier","status"];r=((D.delivery||{}).rows||[]).filter(f).map(x=>[x[0],x[1],x[2],pillSt(x[3])])}
  else if(v==="customers"){c=["customer","region","orders_n","spent"];r=(D.customers||[]).filter(f).map(x=>[x[0],x[1],x[2],tzs(x[3])])}
- else if(v==="catalogue"){c=["titleC","skuC","priceC","stockC","statusC"];r=(D.catalogue||[]).filter(f).map(x=>[x[0],x[1],tzs(x[2]),x[3],x[4]])}
  else return`<div class="head"><h1>${t(v)}</h1></div><div class="card empty"><h2>${t("emptyT")}</h2><p>${t("emptyS")}</p></div>`;
  return`<div class="head"><h1>${t(v)}</h1></div><p class="note">${t("note")}</p><div class="card">${table(c,r)}</div>`}
 /* ===================== Analytics module (Sections 1–7) ===================== */
@@ -96,7 +102,6 @@ const AN_FUNNEL_KEYS=["fPlaced","fPaid","fDispatched","fDelivered"];
 const AN_TABLE_COLS=[["title","colTitle"],["category","colCategory"],["orders","colOrders"],["units","colUnits"],["revenue","colRevenue"],["completed","colCompleted"],["pending","colPending"],["failed","colFailed"],["share","colShare"],["growth","colGrowth"]];
 const AN_SEARCH_ICON='<svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>';
 const A={data:D.analytics||null,range:(D.analytics&&D.analytics.filters.range)||"30d",from:(D.analytics&&D.analytics.filters.from)||"",to:(D.analytics&&D.analytics.filters.to)||"",status:"all",category:"all",granularity:"auto",compare:true,chart:"area",loading:false,error:false,table:{sort:"revenue",dir:"desc",page:1,per:10,q:""},timer:null};
-
 function whenAnalytics(cb){if(window.NSAnalytics){cb(window.NSAnalytics);return}window.addEventListener("ns:analytics-ready",()=>{if(window.NSAnalytics)cb(window.NSAnalytics)},{once:true})}
 const anStatusLabel=k=>t((ST[k]&&ST[k][0])||"s_aw");
 function anDelta(delta){if(delta===null||delta===undefined)return '<span class="an-trend flat">— '+t("anVs")+'</span>';const up=delta>=0;return '<span class="an-trend '+(up?"up":"down")+'">'+(up?"▲":"▼")+' '+Math.abs(delta).toFixed(1)+'% <span class="flat">'+t("anVs")+'</span></span>'}
@@ -262,17 +267,231 @@ function anExportCsv(){
  NS.exportCsv("analytics-"+A.range+"-"+new Date().toISOString().slice(0,10)+".csv",cols,s.list);
  toast(t("anExported"),1);
 }
+/* ===================== Catalogue module ===================== */
+const CAT_CSRF=()=>{const m=document.querySelector('meta[name=csrf-token]');return m?m.content:""};
+const CAT_STOCK_OPTS=[["all","anAll"],["in_stock","catStockIn"],["low","catStockLow"],["out","catStockOut"]];
+const CAT_STATUS_LABELS={draft:"stDraft",review:"stReview",approved:"stApproved",published:"stPublished",scheduled:"stScheduled",unpublished:"stUnpublished",archived:"stArchived"};
+const CAT_AVAIL_LABELS={in_stock:"avInStock",low_stock:"avLowStock",out_of_stock:"avOutOfStock",pre_order:"avPreOrder",coming_soon:"avComingSoon",discontinued:"avDiscontinued"};
+const CAT_STATUS_TONE={published:"var(--ok)",approved:"var(--info)",review:"var(--warn)",scheduled:"var(--info)",draft:"var(--muted)",unpublished:"var(--warn)",archived:"var(--bad)"};
+const CAT_COLS=[["title","catColTitle"],["sku","catColSku"],["author","catColAuthor"],["category","catColCategory"],["price","catColPrice"],["stock","catColStock"],["status","catColStatus"],["updated","catColUpdated"]];
+const CAT_EDIT_ICON='<svg class="i" viewBox="0 0 24 24"><path d="M4 20h4l10-10-4-4L4 16zM14 6l4 4"/></svg>';
+const CAT_DEL_ICON='<svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2M7 7l1 13h8l1-13M10 11v6M14 11v6"/></svg>';
+const C={data:null,loading:false,error:false,submitting:false,timer:null,pendingDelete:null,
+ filters:{q:"",category:"all",status:"all",stock:"all",sort:"updated",dir:"desc",page:1,per:12}};
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const dfmtIso=iso=>{if(!iso)return"—";const d=new Date(iso);return isNaN(d)?"—":new Intl.DateTimeFormat(S.lang==="sw"?"sw-TZ":"en-GB",{day:"numeric",month:"short",year:"2-digit"}).format(d)};
+const catFind=id=>((C.data&&C.data.rows)||[]).find(r=>String(r.id)===String(id));
+const catStatusPill=s=>`<span class="st" style="color:${CAT_STATUS_TONE[s]||"var(--muted)"}">${esc(t(CAT_STATUS_LABELS[s]||s))}</span>`;
+function syncCatControls(){
+ [["cat-q",C.filters.q],["cat-category",C.filters.category],["cat-status",C.filters.status],["cat-stock",C.filters.stock],["cat-per",C.filters.per]].forEach(([id,val])=>{const el=document.getElementById(id);if(el)el.value=val});
+}
+function renderCatalogueParts(){const b=document.getElementById("cat-body");if(b)b.innerHTML=catBody()}
+async function loadCatalogue(fresh){
+ C.loading=true;C.error=false;
+ if(!C.data)renderCatalogueParts();
+ const f=C.filters,p=new URLSearchParams();
+ if(f.q)p.set("q",f.q);
+ p.set("category",f.category);p.set("status",f.status);p.set("stock",f.stock);
+ p.set("sort",f.sort);p.set("dir",f.dir);p.set("per",f.per);p.set("page",f.page);
+ if(fresh)p.set("_",String(Date.now()));
+ try{
+  const res=await fetch(CATALOGUE.data+"?"+p.toString(),{headers:{Accept:"application/json","X-Requested-With":"XMLHttpRequest"}});
+  if(!res.ok)throw new Error("HTTP "+res.status);
+  const json=await res.json();
+  const first=!C.data;
+  C.data=json;C.error=false;C.loading=false;
+  if(first)render();else renderCatalogueParts();
+  return;
+ }catch(err){C.error=true}
+ C.loading=false;renderCatalogueParts();
+}
+function debounceCatalogue(){clearTimeout(C.timer);C.timer=setTimeout(()=>loadCatalogue(),420)}
+function maybeLoadCatalogue(){if(!C.data&&!C.loading)loadCatalogue()}
+function catKpis(){
+ const s=C.data.summary||{};
+ const cards=[["catTotal",nf(s.total),"var(--ink)"],["catPublished",nf(s.published),"var(--ok)"],["catLow",nf(s.low),"var(--warn)"],["catOut",nf(s.out),"var(--bad)"],["catUnits",nf(s.units),"var(--ink)"]];
+ return '<div class="grid an-kpis" style="margin-bottom:16px">'+cards.map(([k,v,c])=>'<div class="card an-kpi"><span class="lbl">'+t(k)+'</span><span class="val" style="color:'+c+'">'+v+'</span></div>').join("")+'</div>';
+}
+function catToolbar(){
+ const cats=(C.data&&C.data.options&&C.data.options.categories)||[];
+ const statuses=(C.data&&C.data.options&&C.data.options.statuses)||Object.keys(CAT_STATUS_LABELS);
+ const f=C.filters,canAdd=!C.data||C.data.can.create;
+ return '<div class="an-toolbar">'
+  +'<label class="an-field" style="flex:1;min-width:210px"><span>'+t("anSearch")+'</span><input class="an-input" id="cat-q" type="search" value="'+esc(f.q)+'" placeholder="'+t("catSearchPh")+'"></label>'
+  +'<label class="an-field"><span>'+t("anCategory")+'</span><select class="an-select" id="cat-category"><option value="all"'+(f.category==="all"?" selected":"")+'>'+t("anAll")+'</option>'+cats.map(c=>'<option value="'+esc(c.slug)+'"'+(c.slug===f.category?" selected":"")+'>'+esc(c.name)+'</option>').join("")+'</select></label>'
+  +'<label class="an-field"><span>'+t("anStatus")+'</span><select class="an-select" id="cat-status"><option value="all"'+(f.status==="all"?" selected":"")+'>'+t("anAll")+'</option>'+statuses.map(s=>'<option value="'+s+'"'+(s===f.status?" selected":"")+'>'+esc(t(CAT_STATUS_LABELS[s]||s))+'</option>').join("")+'</select></label>'
+  +'<label class="an-field"><span>'+t("catStock")+'</span><select class="an-select" id="cat-stock">'+CAT_STOCK_OPTS.map(o=>'<option value="'+o[0]+'"'+(o[0]===f.stock?" selected":"")+'>'+t(o[1])+'</option>').join("")+'</select></label>'
+  +'<label class="an-field"><span>'+t("catRowsLbl")+'</span><select class="an-select" id="cat-per">'+[12,24,48].map(n=>'<option value="'+n+'"'+(n===f.per?" selected":"")+'>'+n+'</option>').join("")+'</select></label>'
+  +'<span class="an-grow"></span>'
+  +'<div class="an-actions"><button class="pill" id="cat-reset">'+t("anReset")+'</button><button class="pill" id="cat-export">'+t("anExport")+'</button><button class="pill" id="cat-refresh">'+t("refresh")+'</button>'+(canAdd?'<button class="pill solid" id="cat-add">'+t("catNew")+'</button>':"")+'</div>'
+  +'</div>';
+}
+function catTable(){
+ const rows=(C.data&&C.data.rows)||[],meta=(C.data&&C.data.meta)||{page:1,per:12,total:0,lastPage:1},can=(C.data&&C.data.can)||{};
+ const head=CAT_COLS.map(c=>'<th class="an-sort" data-cat-sort="'+c[0]+'" data-dir="'+(C.filters.sort===c[0]?C.filters.dir:"")+'">'+t(c[1])+'</th>').join("")+'<th style="text-align:right">'+t("catColActions")+'</th>';
+ const body=rows.length?rows.map(r=>{
+  const low=r.stock<=r.minStock;
+  const price=r.salePrice!=null?('<b>'+tzs(r.effective)+'</b> <s class="cat-sub">'+tzs(r.price)+'</s>'):tzs(r.price);
+  const acts=(can.update?'<button class="row-act" data-cat-edit="'+r.id+'" aria-label="'+t("catEdit")+'" title="'+t("catEdit")+'">'+CAT_EDIT_ICON+'</button>':"")+(can.delete?'<button class="row-act danger" data-cat-del="'+r.id+'" aria-label="'+t("catDelete")+'" title="'+t("catDelete")+'">'+CAT_DEL_ICON+'</button>':"");
+  return '<tr><td><span class="cat-name">'+esc(r.title)+'</span>'+(r.subtitle?'<span class="cat-sub">'+esc(r.subtitle)+'</span>':"")+'</td>'
+   +'<td>'+esc(r.sku)+'</td><td>'+esc(r.author||"—")+'</td><td>'+esc(r.category||"—")+'</td>'
+   +'<td>'+price+'</td><td class="'+(low?"cat-low":"")+'">'+nf(r.stock)+'</td>'
+   +'<td>'+catStatusPill(r.status)+'</td><td>'+dfmtIso(r.updatedAt)+'</td>'
+   +'<td><div class="cat-actions">'+acts+'</div></td></tr>';
+ }).join(""):'<tr><td colspan="9" class="flat">'+t("none")+'</td></tr>';
+ const start=meta.total?((meta.page-1)*meta.per+1):0,end=Math.min(meta.page*meta.per,meta.total),last=meta.lastPage||1;
+ return '<div class="tw"><table><thead><tr>'+head+'</tr></thead><tbody>'+body+'</tbody></table></div>'
+  +'<div class="an-pager"><span>'+t("anShowing")+' '+start+'–'+end+' '+t("anOf")+' '+meta.total+' '+t("anRows")+'</span><button data-cat-page="prev" '+(meta.page<=1?"disabled":"")+'>‹</button><span>'+meta.page+' / '+last+'</span><button data-cat-page="next" '+(meta.page>=last?"disabled":"")+'>›</button></div>';
+}
+function catBody(){
+ if(C.error)return '<div class="card an-state"><b>'+t("anError")+'</b><p>'+t("anErrorSub")+'</p><p style="margin-top:12px"><button class="pill solid" id="cat-retry">'+t("anRetry")+'</button></p></div>';
+ if(!C.data)return '<div class="grid an-kpis" style="margin-bottom:16px">'+Array.from({length:5}).map(()=>'<div class="card"><div class="an-skel" style="height:84px"></div></div>').join("")+'</div><div class="card"><div class="an-skel"></div></div>';
+ return catKpis()+'<div class="card">'+catTable()+'</div>';
+}
+function catView(){
+ return '<div class="head"><h1>'+t("catalogue")+'</h1><p class="sub">'+t("catSub")+'</p></div>'+catToolbar()+'<div id="cat-body">'+catBody()+'</div>';
+}
+function fillRelSelect(f,name,items,value,emptyLabel){
+ const el=f.elements.namedItem(name);if(!el)return;
+ el.innerHTML=(emptyLabel?'<option value="">'+esc(emptyLabel)+'</option>':"")+(items||[]).map(o=>'<option value="'+o.id+'"'+(String(o.id)===String(value)?" selected":"")+'>'+esc(o.name)+'</option>').join("");
+}
+function fillEnumSelect(f,name,items,value,labels){
+ const el=f.elements.namedItem(name);if(!el)return;
+ el.innerHTML=(items||[]).map(s=>'<option value="'+s+'"'+(s===value?" selected":"")+'>'+esc(t(labels[s]||s))+'</option>').join("");
+}
+function catImgPreview(pos,src){
+ const box=document.querySelector('[data-img-preview="'+pos+'"]'),img=document.querySelector('[data-img-thumb="'+pos+'"]');
+ if(!box||!img)return;
+ if(src){img.src=src;box.hidden=false}else{img.removeAttribute("src");box.hidden=true}
+}
+function catImgUrl(pos){
+ const el=document.querySelector('[data-img-url="'+pos+'"]');
+ return el?el.value.trim():"";
+}
+function catImgFromFile(pos){
+ const el=document.querySelector('[data-img-file="'+pos+'"]'),nameEl=document.querySelector('[data-img-name="'+pos+'"]');
+ const file=el&&el.files?el.files[0]:null;
+ if(nameEl)nameEl.textContent=file?file.name:t("mNoFile");
+ catImgPreview(pos,file?URL.createObjectURL(file):catImgUrl(pos));
+}
+function catImgReset(){
+ ["front","back"].forEach(pos=>{const n=document.querySelector('[data-img-name="'+pos+'"]');if(n)n.textContent=t("mNoFile");catImgPreview(pos,"")});
+}
+function openCatalogueForm(book){
+ const f=document.querySelector("[data-catalogue-form]");if(!f)return;
+ const o=(C.data&&C.data.options)||{authors:[],categories:[],publishers:[],statuses:Object.keys(CAT_STATUS_LABELS),availabilities:Object.keys(CAT_AVAIL_LABELS)};
+ const set=(n,v)=>{const el=f.elements.namedItem(n);if(el)el.value=v==null?"":v};
+ const chk=(n,v)=>{const el=f.elements.namedItem(n);if(el)el.checked=!!v};
+ f.reset();
+ catImgReset();
+ set("id",book?book.id:"");
+ set("title",book?book.title:"");
+ set("subtitle",book?book.subtitle:"");
+ set("sku",book?book.sku:"");
+ set("isbn",book?book.isbn:"");
+ set("price",book?book.price:"");
+ set("sale_price",book&&book.salePrice!=null?book.salePrice:"");
+ set("cost_price",book?book.cost:"");
+ set("stock",book?book.stock:0);
+ set("language",book?(book.language||"English"):"English");
+ set("description",book?book.description:"");
+ set("front_image_url",book&&book.frontImage?book.frontImage:"");
+ set("back_image_url",book&&book.backImage?book.backImage:"");
+ chk("is_featured",book?book.featured:false);
+ chk("is_bestseller",book?book.bestseller:false);
+ chk("is_new_arrival",book?book.newArrival:false);
+ catImgPreview("front",book&&book.frontImage?book.frontImage:"");
+ catImgPreview("back",book&&book.backImage?book.backImage:"");
+ fillRelSelect(f,"author_id",o.authors,book?book.authorId:"",t("catNone"));
+ fillRelSelect(f,"category_id",o.categories,book?book.categoryId:"",t("catNone"));
+ fillRelSelect(f,"publisher_id",o.publishers,book?book.publisherId:"",t("catNone"));
+ fillEnumSelect(f,"status",o.statuses,book?book.status:"draft",CAT_STATUS_LABELS);
+ fillEnumSelect(f,"availability",o.availabilities,book?book.availability:"in_stock",CAT_AVAIL_LABELS);
+ const h=f.closest(".modal").querySelector("h2");if(h)h.textContent=t(book?"mEditBook":"mAddBook");
+ const err=f.querySelector("[data-cat-error]");if(err){err.hidden=true;err.textContent=""}
+ openModal("m-add-book");
+}
+function catFormError(f,msg){const el=f.querySelector("[data-cat-error]");if(el){el.textContent=msg;el.hidden=false}}
+async function submitCatalogue(f){
+ if(C.submitting)return;
+ const g=n=>{const el=f.elements.namedItem(n);return el?String(el.value||"").trim():""};
+ const box=n=>{const el=f.elements.namedItem(n);return el?!!el.checked:false};
+ const id=g("id");
+ const url=id?CATALOGUE.item.replace("__ID__",id):CATALOGUE.store;
+ const fd=new FormData(),put=(k,v)=>{if(v!=null&&v!=="")fd.append(k,v)};
+ put("title",g("title"));put("subtitle",g("subtitle"));put("sku",g("sku"));put("isbn",g("isbn"));
+ put("author_id",g("author_id"));put("category_id",g("category_id"));put("publisher_id",g("publisher_id"));
+ put("price",g("price")||"0");put("sale_price",g("sale_price"));put("cost_price",g("cost_price")||"0");
+ put("stock",g("stock"));put("status",g("status"));put("availability",g("availability"));
+ put("language",g("language"));put("description",g("description"));
+ put("front_image_url",g("front_image_url"));put("back_image_url",g("back_image_url"));
+ const ff=f.elements.namedItem("front_image_file");if(ff&&ff.files&&ff.files[0])fd.append("front_image_file",ff.files[0]);
+ const bf=f.elements.namedItem("back_image_file");if(bf&&bf.files&&bf.files[0])fd.append("back_image_file",bf.files[0]);
+ fd.append("is_featured",box("is_featured")?"1":"0");
+ fd.append("is_bestseller",box("is_bestseller")?"1":"0");
+ fd.append("is_new_arrival",box("is_new_arrival")?"1":"0");
+ if(id)fd.append("_method","PUT");
+ C.submitting=true;
+ const btn=f.querySelector("[type=submit]");if(btn)btn.disabled=true;
+ try{
+  const res=await fetch(url,{method:"POST",headers:{Accept:"application/json","X-Requested-With":"XMLHttpRequest","X-CSRF-TOKEN":CAT_CSRF()},body:fd});
+  if(res.status===422){const j=await res.json();const e=j&&j.errors?Object.values(j.errors)[0]:null;catFormError(f,e&&e[0]?e[0]:t("catInvalid"));return}
+  if(res.status===403){catFormError(f,t("catForbidden"));return}
+  if(!res.ok)throw new Error("HTTP "+res.status);
+  closeModal(f.closest(".overlay"));f.reset();catImgReset();
+  toast(t(id?"catUpdated":"catCreated"),1);
+  C.data=null;await loadCatalogue(true);
+ }catch(err){catFormError(f,t("catError"))}
+ finally{C.submitting=false;if(btn)btn.disabled=false}
+}
+function confirmCatalogueDelete(book){
+ C.pendingDelete=book;
+ const el=document.getElementById("m-confirm-text");if(el)el.textContent=t("catConfirmMsg").replace("{title}",book.title);
+ openModal("m-confirm");
+}
+async function deleteCatalogue(book){
+ try{
+  const res=await fetch(CATALOGUE.item.replace("__ID__",book.id),{method:"DELETE",headers:{Accept:"application/json","X-Requested-With":"XMLHttpRequest","X-CSRF-TOKEN":CAT_CSRF()}});
+  if(res.status===403){toast(t("catForbidden"));return}
+  if(!res.ok)throw new Error("HTTP "+res.status);
+  toast(t("catDeleted"),1);
+  C.data=null;await loadCatalogue(true);
+ }catch(err){toast(t("catError"))}
+}
+async function catExport(){
+ const f=C.filters,p=new URLSearchParams();
+ if(f.q)p.set("q",f.q);
+ p.set("category",f.category);p.set("status",f.status);p.set("stock",f.stock);p.set("sort",f.sort);p.set("dir",f.dir);p.set("per",f.per);p.set("page",1);p.set("export",1);
+ try{
+  const res=await fetch(CATALOGUE.data+"?"+p.toString(),{headers:{Accept:"application/json","X-Requested-With":"XMLHttpRequest"}});
+  if(!res.ok)throw new Error("HTTP "+res.status);
+  const json=await res.json();
+  const rows=(json.rows||[]).map(r=>({title:r.title,sku:r.sku,author:r.author,category:r.category,price:r.effective,stock:r.stock,status:t(CAT_STATUS_LABELS[r.status]||r.status),availability:t(CAT_AVAIL_LABELS[r.availability]||r.availability)}));
+  whenAnalytics(NS=>{
+   NS.exportCsv("catalogue-"+new Date().toISOString().slice(0,10)+".csv",[
+    {key:"title",label:t("catColTitle")},{key:"sku",label:t("catColSku")},{key:"author",label:t("catColAuthor")},{key:"category",label:t("catColCategory")},{key:"price",label:t("catColPrice")},{key:"stock",label:t("catColStock")},{key:"status",label:t("catColStatus")},{key:"availability",label:t("catAvailability")}
+   ],rows);
+   toast(t("catExported"),1);
+  });
+ }catch(err){toast(t("catError"))}
+}
+function catReset(){
+ C.filters={q:"",category:"all",status:"all",stock:"all",sort:"updated",dir:"desc",page:1,per:12};
+ syncCatControls();loadCatalogue();
+}
 
 function render(){
  document.documentElement.lang=S.lang;
  $("#nav").innerHTML=`<div class="nav-group">${navLink("dashboard")}</div>`+NAV_GROUPS.map(g=>`<div class="nav-group"><p class="nav-title">${t(g[0])}</p>${g[1].map(navLink).join("")}</div>`).join("");
- $("#view").innerHTML=S.view==="dashboard"?dashboardView():listView(S.view);
+ $("#view").innerHTML=S.view==="dashboard"?dashboardView():S.view==="catalogue"?catView():listView(S.view);
  $("#q").placeholder=t("search");
  $$("[data-lang]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.lang===S.lang));
  translateDom();
  renderNotifications();
  document.title="Nakala Supply – "+t(S.view);
- if(S.view==="dashboard")mountAnalytics();else if(window.NSAnalytics)window.NSAnalytics.destroyAll();
+ if(S.view==="dashboard")mountAnalytics();
+ else if(S.view==="catalogue"){if(window.NSAnalytics)window.NSAnalytics.destroyAll();maybeLoadCatalogue()}
+ else if(window.NSAnalytics)window.NSAnalytics.destroyAll();
 }
 function translateDom(){$$("[data-i18n]").forEach(e=>e.textContent=t(e.dataset.i18n));$$("[data-i18n-ph]").forEach(e=>e.placeholder=t(e.dataset.i18nPh));$$("[data-i18n-aria]").forEach(e=>e.setAttribute("aria-label",t(e.dataset.i18nAria)))}
 let notifCleared=false;
@@ -325,10 +544,24 @@ document.addEventListener("click",e=>{
 document.addEventListener("keydown",e=>{if(e.key==="Escape"){const m=document.querySelector(".overlay.open");if(m)closeModal(m);else closeMenus()}});
 document.addEventListener("submit",e=>{const f=e.target.closest("[data-modal-form]");if(!f)return;e.preventDefault();closeModal(f.closest(".overlay"));f.reset();toast(t("mSubmitted"),1)});
 document.addEventListener("click",e=>{
- const th=e.target.closest("th.an-sort");if(!th)return;
+ const th=e.target.closest("th.an-sort[data-an-sort]");if(!th)return;
  const k=th.dataset.anSort;
  if(A.table.sort===k)A.table.dir=A.table.dir==="asc"?"desc":"asc";else{A.table.sort=k;A.table.dir="desc"}
  A.table.page=1;renderTableParts();
+});
+document.addEventListener("click",e=>{
+ const th=e.target.closest("th.an-sort[data-cat-sort]");
+ if(th){const k=th.dataset.catSort;if(C.filters.sort===k)C.filters.dir=C.filters.dir==="asc"?"desc":"asc";else{C.filters.sort=k;C.filters.dir="asc"}C.filters.page=1;loadCatalogue();return}
+ const pg=e.target.closest("[data-cat-page]");if(pg){C.filters.page+=(pg.dataset.catPage==="next"?1:-1);loadCatalogue();return}
+ const b=e.target.closest("button");if(!b)return;
+ if(b.id==="cat-add")openCatalogueForm(null);
+ else if(b.dataset.catEdit)openCatalogueForm(catFind(b.dataset.catEdit));
+ else if(b.dataset.catDel){const bk=catFind(b.dataset.catDel);if(bk)confirmCatalogueDelete(bk)}
+ else if(b.id==="cat-reset")catReset();
+ else if(b.id==="cat-export")catExport();
+ else if(b.id==="cat-refresh")loadCatalogue(true);
+ else if(b.id==="cat-retry")loadCatalogue();
+ else if(b.id==="m-confirm-ok"){const bk=C.pendingDelete;C.pendingDelete=null;closeModal(b.closest(".overlay"));if(bk)deleteCatalogue(bk)}
 });
 document.addEventListener("change",e=>{
  const el=e.target;
@@ -337,8 +570,16 @@ document.addEventListener("change",e=>{
  else if(el.id==="an-category"){A.category=el.value;A.table.page=1;loadAnalytics()}
  else if(el.id==="an-from"){A.from=el.value;debounceAnalytics()}
  else if(el.id==="an-to"){A.to=el.value;debounceAnalytics()}
+ else if(el.id==="cat-category"){C.filters.category=el.value;C.filters.page=1;loadCatalogue()}
+ else if(el.id==="cat-status"){C.filters.status=el.value;C.filters.page=1;loadCatalogue()}
+ else if(el.id==="cat-stock"){C.filters.stock=el.value;C.filters.page=1;loadCatalogue()}
+ else if(el.id==="cat-per"){C.filters.per=Number(el.value)||12;C.filters.page=1;loadCatalogue()}
+ else if(el.dataset&&el.dataset.imgFile){catImgFromFile(el.dataset.imgFile)}
 });
-document.addEventListener("input",e=>{if(e.target.id==="an-search"){A.table.q=e.target.value;A.table.page=1;renderTableParts()}});
+document.addEventListener("input",e=>{if(e.target.id==="an-search"){A.table.q=e.target.value;A.table.page=1;renderTableParts()}
+ else if(e.target.id==="cat-q"){C.filters.q=e.target.value;C.filters.page=1;debounceCatalogue()}
+ else if(e.target.dataset&&e.target.dataset.imgUrl){catImgPreview(e.target.dataset.imgUrl,e.target.value.trim())}});
+document.addEventListener("submit",e=>{const f=e.target.closest("[data-catalogue-form]");if(!f)return;e.preventDefault();submitCatalogue(f)});
 $("#scrim").onclick=()=>$("#app").classList.remove("open");
 $("#q").addEventListener("input",e=>{S.q=e.target.value;if(S.view==="dashboard")return;render();$("#q").focus()});
 const savedLang=load("ns-lang");S.lang=savedLang||((navigator.language||"").startsWith("sw")?"sw":"en");

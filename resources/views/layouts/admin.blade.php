@@ -185,7 +185,35 @@ nav .nav-group:first-child .nav-title{margin-top:2px}
 .field-2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .modal-foot{display:flex;justify-content:flex-end;gap:10px;margin-top:6px;flex-wrap:wrap}
 .modal-note{font-size:12px;color:var(--muted);text-align:center}
-@media(max-width:520px){.field-2{grid-template-columns:1fr}}
+.field-3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.flags{display:flex;flex-wrap:wrap;gap:16px}
+.check{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;color:var(--ink);cursor:pointer}
+.check input{width:16px;height:16px;min-height:auto;padding:0;accent-color:var(--brand);cursor:pointer}
+.covers{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.cover-slot{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.cover-cap{font-size:12.5px;font-weight:600;color:var(--muted)}
+.cover-thumb{height:150px;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:var(--bg)}
+.cover-thumb img{width:100%;height:100%;object-fit:contain;display:block}
+.cover-pick{display:flex;align-items:center;gap:10px;position:relative;cursor:pointer}
+.cover-pick input{position:absolute;width:1px;height:1px;min-height:0;padding:0;border:0;opacity:0;overflow:hidden}
+.cover-pick-btn{flex:none;font-size:12.5px;font-weight:600;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);transition:border-color var(--fast),color var(--fast)}
+.cover-pick:hover .cover-pick-btn{border-color:var(--brand);color:var(--brand-text)}
+.cover-pick-name{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill.danger{background:var(--bad);color:#fff;border-color:var(--bad)}
+.confirm-text{text-align:left;color:var(--ink);font-size:14px;margin:0 0 6px}
+.cat-error{text-align:left;color:var(--bad);font-weight:600}
+/* ---- Catalogue module ---- */
+.cat-name{display:block;font-weight:600}
+.cat-sub{color:var(--muted);font-size:12px}
+s.cat-sub{font-weight:400}
+.cat-low{color:var(--bad);font-weight:700}
+.cat-actions{display:flex;gap:6px;justify-content:flex-end}
+.row-act{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;border:1px solid var(--line);background:var(--surface);transition:border-color var(--fast),color var(--fast)}
+.row-act:hover{border-color:var(--brand);color:var(--brand-text)}
+.row-act.danger:hover{border-color:var(--bad);color:var(--bad)}
+.row-act .i{width:16px;height:16px}
+@media(max-width:720px){.field-3{grid-template-columns:1fr}}
+@media(max-width:520px){.field-2,.covers{grid-template-columns:1fr}}
 </style>
 @if (is_file(public_path('build/manifest.json')) || is_file(public_path('hot')))
 @vite('resources/js/analytics.js')
@@ -217,6 +245,7 @@ nav .nav-group:first-child .nav-title{margin-top:2px}
 @include('admin.partials.modals.add-book')
 @include('admin.partials.modals.receive-stock')
 @include('admin.partials.modals.assign-courier')
+@include('admin.partials.modals.confirm')
 @endauth
 <div id="toasts" aria-live="polite"></div>
 @stack('scripts')

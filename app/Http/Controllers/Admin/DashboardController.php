@@ -156,7 +156,6 @@ class DashboardController extends Controller
             'orders' => $this->orderRows(),
             'customers' => $this->customerRows(),
             'approvals' => $this->approvalRows(),
-            'catalogue' => $this->catalogueRows(),
         ];
     }
 
@@ -345,27 +344,6 @@ class DashboardController extends Controller
             ->limit(4)
             ->get()
             ->map(fn (Order $o): array => [$o->order_number, $o->customer_name, (float) $o->grand_total])
-            ->values()
-            ->all();
-    }
-
-    /**
-     * @return array<int, array{0: string, 1: string, 2: float, 3: int, 4: string}>
-     */
-    private function catalogueRows(): array
-    {
-        return Book::query()
-            ->withSum('inventories', 'on_hand')
-            ->latest()
-            ->limit(100)
-            ->get()
-            ->map(fn (Book $b): array => [
-                $b->title,
-                $b->sku,
-                (float) $b->effective_price,
-                (int) ($b->inventories_sum_on_hand ?? 0),
-                $b->status,
-            ])
             ->values()
             ->all();
     }
