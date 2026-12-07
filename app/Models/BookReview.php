@@ -23,4 +23,9 @@ class BookReview extends Model
     {
         return $this->belongsTo(User::class);
     }
+
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class);
+    }
 }

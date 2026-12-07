@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\OrderStatus;
+use App\Enums\PaymentStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Book;
 use App\Models\Delivery;
@@ -10,9 +12,11 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\User;
+use App\Services\AdminResourceService;
 use App\Services\AnalyticsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -34,30 +38,40 @@ class DashboardController extends Controller
         'fulfillment', 'delivery', 'finance', 'access', 'settings',
     ];
 
-    public function __construct(private readonly AnalyticsService $analytics) {}
+    public function __construct(
+        private readonly AnalyticsService $analytics,
+        private readonly AdminResourceService $resources,
+    ) {}
 
     public function index(Request $request): View
     {
         $user = $request->user();
         $range = (int) $request->integer('range', 30);
         $range = in_array($range, [7, 30, 90], true) ? $range : 30;
+        $module = $this->resolveModule($request);
+
+        $statusGroups = OrderStatus::groups();
 
         $metrics = [
-            'orders' => Order::count(),
-            'revenue' => (float) Payment::where('status', 'paid')->sum('amount'),
-            'pending_orders' => Order::whereIn('status', array_merge(Order::STATUS_GROUPS['aw'], Order::STATUS_GROUPS['pr']))->count(),
-            'delivered' => Order::whereIn('status', Order::STATUS_GROUPS['dl'])->count(),
-            'books' => Book::count(),
+            'orders' => Order::query()->count(),
+            'revenue' => (float) Payment::query()->where('status', PaymentStatus::Paid->value)->sum('amount'),
+            'pending_orders' => Order::query()->whereIn('status', array_merge($statusGroups['aw'], $statusGroups['pr']))->count(),
+            'delivered' => Order::query()->whereIn('status', $statusGroups['dl'])->count(),
+            'books' => Book::query()->count(),
             'customers' => User::role('Customer')->count(),
-            'deliveries_pending' => Delivery::whereIn('status', ['pending', 'assigned', 'picked_up', 'dispatched', 'in_transit', 'out_for_delivery'])->count(),
+            'deliveries_pending' => Delivery::query()->whereIn('status', ['pending', 'assigned', 'picked_up', 'dispatched', 'in_transit', 'out_for_delivery'])->count(),
         ];
 
         $dashboard = $this->dashboardPayload($metrics);
         $dashboard['range'] = $range;
-        $dashboard['module'] = $this->resolveModule($request);
+        $dashboard['module'] = $module;
         $dashboard['urls'] = $this->moduleUrls();
+        $dashboard['resources'] = $this->resources->modulesFor($user);
+        $dashboard['resourceBase'] = url('/admin/resources');
         $dashboard['user'] = ['name' => $user?->name, 'role' => $user?->getRoleNames()->first()];
-        $dashboard['analytics'] = $this->analytics->payload(['range' => $range.'d']);
+        $dashboard['analytics'] = $module === 'dashboard'
+            ? $this->analytics->payload(['range' => $range.'d'])
+            : null;
 
         return view('admin.dashboard', ['dashboard' => $dashboard]);
     }
@@ -89,7 +103,7 @@ class DashboardController extends Controller
     }
 
     /**
-     * Build the full JSON payload consumed by the admin dashboard SPA.
+     * Build the JSON payload consumed by the admin dashboard SPA using SQL aggregates.
      *
      * @param  array<string, mixed>  $metrics
      * @return array<string, mixed>
@@ -98,46 +112,63 @@ class DashboardController extends Controller
     {
         $days = self::SERIES_DAYS;
         $start = now()->startOfDay()->subDays($days - 1);
-        $dayIndex = static fn ($date): int => (int) $start->diffInDays(Carbon::parse($date)->startOfDay());
+        $dayIndex = static fn (string $date): int => (int) $start->diffInDays(Carbon::parse($date)->startOfDay());
 
         $revenue = array_fill(0, $days, 0.0);
         $orderSeries = array_fill(0, $days, 0);
         $pendingSeries = array_fill(0, $days, 0);
         $deliveredSeries = array_fill(0, $days, 0);
 
-        $pendingStates = array_merge(Order::STATUS_GROUPS['aw'], Order::STATUS_GROUPS['pr']);
-        $deliveredStates = Order::STATUS_GROUPS['dl'];
+        $groups = OrderStatus::groups();
+        $pendingList = $this->sqlIn(array_merge($groups['aw'], $groups['pr']));
+        $deliveredList = $this->sqlIn($groups['dl']);
+        $paidStatus = PaymentStatus::Paid->value;
 
-        foreach (Order::query()->where('created_at', '>=', $start)->get(['status', 'payment_status', 'grand_total', 'created_at']) as $order) {
-            $i = $dayIndex($order->created_at);
+        $dailyOrders = DB::table('orders')
+            ->where('created_at', '>=', $start)
+            ->selectRaw("
+                date(created_at) as day,
+                count(*) as total_orders,
+                sum(case when payment_status = ? then grand_total else 0 end) as paid_revenue,
+                sum(case when status in ({$pendingList}) then 1 else 0 end) as pending_orders,
+                sum(case when status in ({$deliveredList}) then 1 else 0 end) as delivered_orders
+            ", [$paidStatus])
+            ->groupBy('day')
+            ->get();
+
+        foreach ($dailyOrders as $row) {
+            $i = $dayIndex((string) $row->day);
             if ($i < 0 || $i >= $days) {
                 continue;
             }
-            $orderSeries[$i]++;
-            if ($order->payment_status === 'paid') {
-                $revenue[$i] += (float) $order->grand_total;
-            }
-            if (in_array($order->status, $pendingStates, true)) {
-                $pendingSeries[$i]++;
-            }
-            if (in_array($order->status, $deliveredStates, true)) {
-                $deliveredSeries[$i]++;
-            }
+
+            $orderSeries[$i] = (int) $row->total_orders;
+            $revenue[$i] = (float) $row->paid_revenue;
+            $pendingSeries[$i] = (int) $row->pending_orders;
+            $deliveredSeries[$i] = (int) $row->delivered_orders;
         }
 
         $newCustomerSeries = array_fill(0, $days, 0);
-        foreach (User::role('Customer')->where('created_at', '>=', $start)->get(['created_at']) as $customer) {
-            $i = $dayIndex($customer->created_at);
+        $dailyCustomers = User::role('Customer')
+            ->where('created_at', '>=', $start)
+            ->selectRaw('date(created_at) as day, count(*) as total_customers')
+            ->groupBy('day')
+            ->get();
+
+        foreach ($dailyCustomers as $row) {
+            $i = $dayIndex((string) $row->day);
             if ($i >= 0 && $i < $days) {
-                $newCustomerSeries[$i]++;
+                $newCustomerSeries[$i] = (int) $row->total_customers;
             }
         }
 
         $statusCounts = Order::query()->selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status');
         $status = [];
-        foreach (Order::STATUS_GROUPS as $key => $states) {
+        foreach ($groups as $key => $states) {
             $status[$key] = (int) collect($states)->sum(fn (string $s): int => (int) ($statusCounts[$s] ?? 0));
         }
+
+        $inventoryRows = $this->inventoryRows();
 
         return [
             'metrics' => $metrics,
@@ -150,8 +181,8 @@ class DashboardController extends Controller
             ],
             'status' => $status,
             'top' => $this->topBooks(),
-            'inventory' => $this->inventoryRows(),
-            'lowStock' => $this->lowStockSummary(),
+            'inventory' => $inventoryRows,
+            'lowStock' => $this->lowStockSummary($inventoryRows),
             'delivery' => $this->deliveryPayload(),
             'orders' => $this->orderRows(),
             'customers' => $this->customerRows(),
@@ -206,11 +237,12 @@ class DashboardController extends Controller
     }
 
     /**
+     * @param  array<int, array{0: string, 1: string, 2: int, 3: int, 4: string, 5: int}>  $inventoryRows
      * @return array{count: int, units: int}
      */
-    private function lowStockSummary(): array
+    private function lowStockSummary(array $inventoryRows): array
     {
-        $low = collect($this->inventoryRows())->filter(fn (array $r): bool => $r[2] <= $r[5]);
+        $low = collect($inventoryRows)->filter(fn (array $r): bool => $r[2] <= $r[5]);
 
         return [
             'count' => $low->count(),
@@ -224,7 +256,7 @@ class DashboardController extends Controller
     private function deliveryPayload(): array
     {
         $deliveries = Delivery::query()
-            ->with(['order:id,order_number', 'driver:id,name'])
+            ->with(['order:id,order_number,shipping_address', 'driver:id,name'])
             ->latest()
             ->limit(60)
             ->get();
@@ -277,22 +309,11 @@ class DashboardController extends Controller
                 $o->customer_name,
                 (int) $o->items_count,
                 (float) $o->grand_total,
-                $this->orderStatusKey($o->status),
+                OrderStatus::groupKey($o->status),
                 (int) $today->diffInDays($o->created_at->startOfDay()),
             ])
             ->values()
             ->all();
-    }
-
-    private function orderStatusKey(string $status): string
-    {
-        foreach (Order::STATUS_GROUPS as $key => $states) {
-            if (in_array($status, $states, true)) {
-                return $key;
-            }
-        }
-
-        return 'aw';
     }
 
     /**
@@ -300,35 +321,50 @@ class DashboardController extends Controller
      */
     private function customerRows(): array
     {
-        $aggregate = Order::query()
+        $topAggregates = DB::table('orders')
             ->whereNotNull('user_id')
-            ->selectRaw('user_id, count(*) as c, sum(grand_total) as s')
+            ->selectRaw('user_id, count(*) as order_count, sum(grand_total) as total_spent')
             ->groupBy('user_id')
+            ->orderByDesc('total_spent')
+            ->limit(20)
             ->get()
             ->keyBy('user_id');
 
-        $regions = Order::query()
-            ->whereNotNull('user_id')
+        $userIds = $topAggregates->keys()->all();
+        if ($userIds === []) {
+            return User::role('Customer')
+                ->limit(20)
+                ->get(['id', 'name'])
+                ->map(fn (User $u): array => [$u->name, '—', 0, 0.0])
+                ->all();
+        }
+
+        $users = User::query()->whereIn('id', $userIds)->get(['id', 'name'])->keyBy('id');
+        $latestOrders = Order::query()
+            ->whereIn('user_id', $userIds)
             ->latest()
             ->get(['user_id', 'shipping_address'])
-            ->groupBy('user_id')
-            ->map(fn ($group) => data_get($group->first()->shipping_address, 'city')
-                ?? data_get($group->first()->shipping_address, 'region'));
+            ->unique('user_id')
+            ->keyBy('user_id');
 
-        return User::role('Customer')
-            ->get()
-            ->map(function (User $u) use ($aggregate, $regions): array {
-                $agg = $aggregate->get($u->id);
+        return collect($topAggregates)
+            ->map(function ($agg) use ($users, $latestOrders): ?array {
+                $user = $users->get($agg->user_id);
+                if (! $user) {
+                    return null;
+                }
+
+                $address = $latestOrders->get($agg->user_id)?->shipping_address ?? [];
+                $region = data_get($address, 'city') ?? data_get($address, 'region') ?? '—';
 
                 return [
-                    $u->name,
-                    $regions->get($u->id) ?? '—',
-                    (int) ($agg->c ?? 0),
-                    (float) ($agg->s ?? 0),
+                    $user->name,
+                    (string) $region,
+                    (int) $agg->order_count,
+                    (float) $agg->total_spent,
                 ];
             })
-            ->sortByDesc(fn (array $r): float => $r[3])
-            ->take(20)
+            ->filter()
             ->values()
             ->all();
     }
@@ -339,12 +375,22 @@ class DashboardController extends Controller
     private function approvalRows(): array
     {
         return Order::query()
-            ->whereIn('payment_status', ['pending', 'initiated', 'awaiting_confirmation'])
+            ->whereIn('payment_status', PaymentStatus::groups()['pending'])
             ->latest()
             ->limit(4)
-            ->get()
+            ->get(['order_number', 'customer_name', 'grand_total'])
             ->map(fn (Order $o): array => [$o->order_number, $o->customer_name, (float) $o->grand_total])
             ->values()
             ->all();
+    }
+
+    /**
+     * @param  list<string>  $values
+     */
+    private function sqlIn(array $values): string
+    {
+        return collect($values)
+            ->map(fn (string $v): string => "'".str_replace("'", "''", $v)."'")
+            ->implode(',');
     }
 }

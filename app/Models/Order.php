@@ -2,6 +2,9 @@
 
 namespace App\Models;
 
+use App\Enums\OrderStatus;
+use Database\Factories\OrderFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -9,20 +12,23 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Order extends Model
 {
+    /** @use HasFactory<OrderFactory> */
+    use HasFactory;
+
     /**
      * Canonical grouping of the order status enum into the lifecycle buckets
      * surfaced across the admin dashboard and analytics.
      *
-     * @var array<string, array<int, string>>
+     * @var array<string, list<string>>
      */
     public const STATUS_GROUPS = [
-        'aw' => ['awaiting_payment', 'pending_payment'],
-        'pr' => ['confirmed', 'processing', 'picking', 'picked'],
-        'pk' => ['packing', 'packed', 'ready_for_dispatch'],
-        'tr' => ['assigned_to_courier', 'dispatched', 'in_transit', 'out_for_delivery'],
-        'dl' => ['delivered', 'completed'],
-        'cx' => ['cancelled', 'return_requested', 'returned', 'refunded'],
-        'fl' => ['delivery_failed'],
+        'aw' => [OrderStatus::AwaitingPayment->value, OrderStatus::PendingPayment->value],
+        'pr' => [OrderStatus::Confirmed->value, OrderStatus::Processing->value, OrderStatus::Picking->value, OrderStatus::Picked->value],
+        'pk' => [OrderStatus::Packing->value, OrderStatus::Packed->value, OrderStatus::ReadyForDispatch->value],
+        'tr' => [OrderStatus::AssignedToCourier->value, OrderStatus::Dispatched->value, OrderStatus::InTransit->value, OrderStatus::OutForDelivery->value],
+        'dl' => [OrderStatus::Delivered->value, OrderStatus::Completed->value],
+        'cx' => [OrderStatus::Cancelled->value, OrderStatus::ReturnRequested->value, OrderStatus::Returned->value, OrderStatus::Refunded->value],
+        'fl' => [OrderStatus::DeliveryFailed->value],
     ];
 
     protected $fillable = ['order_number', 'user_id', 'customer_name', 'customer_email', 'customer_phone', 'status', 'payment_status', 'payment_method', 'currency', 'subtotal', 'discount_total', 'tax_total', 'delivery_total', 'grand_total', 'coupon_code', 'shipping_address', 'billing_address', 'delivery_instructions', 'delivery_method', 'warehouse_id', 'placed_at', 'paid_at', 'cancelled_at', 'cancel_reason', 'notes'];

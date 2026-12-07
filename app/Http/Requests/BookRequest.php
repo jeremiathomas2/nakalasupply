@@ -2,7 +2,8 @@
 
 namespace App\Http\Requests;
 
-use App\Http\Controllers\Admin\CatalogueController;
+use App\Enums\BookAvailability;
+use App\Enums\BookStatus;
 use App\Models\Book;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -15,9 +16,20 @@ class BookRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        $ability = $this->isMethod('post') ? 'catalogue.create' : 'catalogue.update';
+        $user = $this->user();
+        if (! $user) {
+            return false;
+        }
 
-        return (bool) $this->user()?->can($ability);
+        if ($this->isMethod('post')) {
+            return $user->can('create', Book::class);
+        }
+
+        $book = $this->route('book');
+
+        return $book instanceof Book
+            ? $user->can('update', $book)
+            : $user->can('catalogue.update');
     }
 
     /**
@@ -42,14 +54,14 @@ class BookRequest extends FormRequest
             'sale_price' => ['nullable', 'numeric', 'min:0'],
             'cost_price' => ['nullable', 'numeric', 'min:0'],
             'stock' => ['nullable', 'integer', 'min:0'],
-            'status' => ['required', Rule::in(CatalogueController::STATUSES)],
-            'availability' => ['required', Rule::in(CatalogueController::AVAILABILITIES)],
+            'status' => ['required', Rule::enum(BookStatus::class)],
+            'availability' => ['required', Rule::enum(BookAvailability::class)],
             'language' => ['nullable', 'string', 'max:64'],
             'description' => ['nullable', 'string', 'max:5000'],
             'front_image_url' => ['nullable', 'string', 'max:2048', 'url:http,https'],
             'back_image_url' => ['nullable', 'string', 'max:2048', 'url:http,https'],
-            'front_image_file' => ['nullable', 'image', 'max:5120'],
-            'back_image_file' => ['nullable', 'image', 'max:5120'],
+            'front_image_file' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
+            'back_image_file' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
             'is_featured' => ['boolean'],
             'is_bestseller' => ['boolean'],
             'is_new_arrival' => ['boolean'],

@@ -2,39 +2,25 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\Catalogue\UpsertBookAction;
+use App\Enums\BookAvailability;
+use App\Enums\BookStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\BookRequest;
+use App\Http\Resources\Admin\CatalogueBookResource;
 use App\Models\Author;
 use App\Models\Book;
-use App\Models\BookImage;
 use App\Models\Category;
 use App\Models\Inventory;
 use App\Models\Publisher;
-use App\Models\Warehouse;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 class CatalogueController extends Controller
 {
-    /**
-     * Statuses a publication can be saved with, mirroring the books table enum.
-     *
-     * @var list<string>
-     */
-    public const STATUSES = ['draft', 'review', 'approved', 'published', 'scheduled', 'unpublished', 'archived'];
-
-    /**
-     * Availability values, mirroring the books table enum.
-     *
-     * @var list<string>
-     */
-    public const AVAILABILITIES = ['in_stock', 'low_stock', 'out_of_stock', 'pre_order', 'coming_soon', 'discontinued'];
-
     /** @var list<int> Allowed page sizes in the catalogue table. */
     private const PER_PAGE = [12, 24, 48];
 
@@ -47,15 +33,19 @@ class CatalogueController extends Controller
     /** Correlated subquery that resolves a book's total on-hand stock. */
     private const STOCK_SQL = '(select coalesce(sum(inventories.on_hand), 0) from inventories where inventories.book_id = books.id)';
 
+    public function __construct(private readonly UpsertBookAction $upsertBook) {}
+
     /**
      * Return the filtered catalogue as JSON for the admin SPA.
      */
     public function index(Request $request): JsonResponse
     {
+        Gate::authorize('viewAny', Book::class);
+
         $validated = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
             'category' => ['nullable', 'string', 'max:255'],
-            'status' => ['nullable', 'string', Rule::in(array_merge(['all'], self::STATUSES))],
+            'status' => ['nullable', 'string', Rule::in(array_merge(['all'], BookStatus::values()))],
             'stock' => ['nullable', 'string', Rule::in(['all', 'in_stock', 'low', 'out'])],
             'sort' => ['nullable', 'string', Rule::in(self::SORTS)],
             'dir' => ['nullable', 'string', Rule::in(['asc', 'desc'])],
@@ -69,11 +59,11 @@ class CatalogueController extends Controller
 
         if ($export) {
             $list = $query->limit(self::EXPORT_LIMIT)->get();
-            $rows = $list->map(fn (Book $book): array => $this->bookRow($book))->values()->all();
+            $rows = CatalogueBookResource::collection($list)->resolve($request);
             $meta = ['total' => count($rows), 'page' => 1, 'per' => count($rows), 'lastPage' => 1];
         } else {
             $page = $query->paginate((int) ($validated['per'] ?? 12));
-            $rows = $page->getCollection()->map(fn (Book $book): array => $this->bookRow($book))->values()->all();
+            $rows = CatalogueBookResource::collection($page->getCollection())->resolve($request);
             $meta = [
                 'total' => $page->total(),
                 'page' => $page->currentPage(),
@@ -97,7 +87,7 @@ class CatalogueController extends Controller
             'summary' => $this->summary(),
             'options' => $this->options(),
             'can' => [
-                'create' => (bool) $user?->can('catalogue.create'),
+                'create' => (bool) $user?->can('create', Book::class),
                 'update' => (bool) $user?->can('catalogue.update'),
                 'delete' => (bool) $user?->can('catalogue.delete'),
             ],
@@ -112,17 +102,12 @@ class CatalogueController extends Controller
      */
     public function store(BookRequest $request): JsonResponse
     {
-        $data = $request->validated();
+        $book = $this->upsertBook->handle(null, $request->validated());
 
-        $book = new Book;
-        $this->fillBook($book, $data, true);
-        $book->save();
-
-        $this->syncRelations($book, $data);
-        $this->syncImages($book, $data);
-        $this->applyStock($book, $data['stock'] ?? null);
-
-        return response()->json(['message' => 'created', 'book' => $this->bookRow($book->refresh())], 201);
+        return response()->json([
+            'message' => 'created',
+            'book' => (new CatalogueBookResource($book))->resolve($request),
+        ], 201);
     }
 
     /**
@@ -130,19 +115,12 @@ class CatalogueController extends Controller
      */
     public function update(BookRequest $request, Book $book): JsonResponse
     {
-        $data = $request->validated();
+        $updated = $this->upsertBook->handle($book, $request->validated());
 
-        $this->fillBook($book, $data, false);
-        $book->save();
-
-        $this->syncRelations($book, $data);
-        $this->syncImages($book, $data);
-
-        if (array_key_exists('stock', $data)) {
-            $this->applyStock($book, $data['stock']);
-        }
-
-        return response()->json(['message' => 'updated', 'book' => $this->bookRow($book->refresh())]);
+        return response()->json([
+            'message' => 'updated',
+            'book' => (new CatalogueBookResource($updated))->resolve($request),
+        ]);
     }
 
     /**
@@ -150,6 +128,7 @@ class CatalogueController extends Controller
      */
     public function destroy(Book $book): JsonResponse
     {
+        Gate::authorize('delete', $book);
         $book->delete();
 
         return response()->json(['message' => 'deleted']);
@@ -161,7 +140,7 @@ class CatalogueController extends Controller
      * @param  array<string, mixed>  $filters
      * @return Builder<Book>
      */
-    private function buildQuery(array $filters)
+    private function buildQuery(array $filters): Builder
     {
         $query = Book::query()
             ->with(['authors:id,name', 'categories:id,name', 'publisher:id,name', 'images:id,book_id,path,is_primary,sort_order'])
@@ -217,11 +196,11 @@ class CatalogueController extends Controller
     private function summary(): array
     {
         return [
-            'total' => Book::count(),
-            'published' => Book::where('status', 'published')->count(),
-            'low' => Book::whereRaw(self::STOCK_SQL.' > 0 and '.self::STOCK_SQL.' <= books.min_stock')->count(),
-            'out' => Book::whereRaw(self::STOCK_SQL.' <= 0')->count(),
-            'units' => (int) Inventory::sum('on_hand'),
+            'total' => Book::query()->count(),
+            'published' => Book::query()->where('status', BookStatus::Published->value)->count(),
+            'low' => Book::query()->whereRaw(self::STOCK_SQL.' > 0 and '.self::STOCK_SQL.' <= books.min_stock')->count(),
+            'out' => Book::query()->whereRaw(self::STOCK_SQL.' <= 0')->count(),
+            'units' => (int) Inventory::query()->sum('on_hand'),
         ];
     }
 
@@ -239,232 +218,8 @@ class CatalogueController extends Controller
                 ->map(fn (Author $a): array => ['id' => $a->id, 'name' => $a->name])->all(),
             'publishers' => Publisher::query()->orderBy('name')->get(['id', 'name'])
                 ->map(fn (Publisher $p): array => ['id' => $p->id, 'name' => $p->name])->all(),
-            'statuses' => self::STATUSES,
-            'availabilities' => self::AVAILABILITIES,
+            'statuses' => BookStatus::values(),
+            'availabilities' => BookAvailability::values(),
         ];
-    }
-
-    /**
-     * Shape a book (with its relations) into the array consumed by the SPA.
-     *
-     * @return array<string, mixed>
-     */
-    private function bookRow(Book $book): array
-    {
-        $book->loadMissing(['authors:id,name', 'categories:id,name', 'publisher:id,name', 'images']);
-
-        $stock = $book->inventories_sum_on_hand;
-        if ($stock === null) {
-            $stock = $book->inventories()->sum('on_hand');
-        }
-
-        $author = $book->authors->first();
-        $category = $book->categories->first();
-        $front = $book->images->firstWhere('is_primary', true);
-        $back = $book->images->firstWhere('is_primary', false);
-
-        return [
-            'id' => $book->id,
-            'title' => $book->title,
-            'subtitle' => $book->subtitle,
-            'sku' => $book->sku,
-            'isbn' => $book->isbn,
-            'author' => $book->authors->pluck('name')->join(', '),
-            'authorId' => $author?->id,
-            'category' => $category?->name,
-            'categoryId' => $category?->id,
-            'publisher' => $book->publisher?->name,
-            'publisherId' => $book->publisher_id,
-            'price' => (float) $book->price,
-            'salePrice' => $book->sale_price !== null ? (float) $book->sale_price : null,
-            'effective' => (float) $book->effective_price,
-            'cost' => (float) $book->cost_price,
-            'status' => $book->status,
-            'availability' => $book->availability,
-            'stock' => (int) $stock,
-            'minStock' => (int) $book->min_stock,
-            'featured' => (bool) $book->is_featured,
-            'bestseller' => (bool) $book->is_bestseller,
-            'newArrival' => (bool) $book->is_new_arrival,
-            'language' => $book->language,
-            'description' => $book->description,
-            'frontImage' => $this->imageUrl($front?->path),
-            'backImage' => $this->imageUrl($back?->path),
-            'updatedAt' => $book->updated_at?->toIso8601String(),
-        ];
-    }
-
-    /**
-     * Copy validated input onto the model, generating a slug only on create.
-     *
-     * @param  array<string, mixed>  $data
-     */
-    private function fillBook(Book $book, array $data, bool $creating): void
-    {
-        $book->fill([
-            'title' => $data['title'],
-            'subtitle' => $data['subtitle'] ?? null,
-            'sku' => $data['sku'],
-            'isbn' => $data['isbn'] ?? null,
-            'publisher_id' => $data['publisher_id'] ?? null,
-            'price' => $data['price'],
-            'sale_price' => $data['sale_price'] ?? null,
-            'cost_price' => $data['cost_price'] ?? 0,
-            'status' => $data['status'],
-            'availability' => $data['availability'],
-            'language' => $data['language'] ?? 'English',
-            'description' => $data['description'] ?? null,
-            'is_featured' => (bool) ($data['is_featured'] ?? false),
-            'is_bestseller' => (bool) ($data['is_bestseller'] ?? false),
-            'is_new_arrival' => (bool) ($data['is_new_arrival'] ?? false),
-        ]);
-
-        if ($creating) {
-            $book->slug = $this->uniqueSlug($data['title']);
-            $book->currency = 'TZS';
-        }
-
-        if ($book->status === 'published' && ! $book->published_at) {
-            $book->published_at = now();
-        }
-    }
-
-    /**
-     * Sync the book's author and category pivots from a single selected id.
-     *
-     * @param  array<string, mixed>  $data
-     */
-    private function syncRelations(Book $book, array $data): void
-    {
-        $book->authors()->sync(array_filter([$data['author_id'] ?? null]));
-        $book->categories()->sync(array_filter([$data['category_id'] ?? null]));
-    }
-
-    /**
-     * Persist the front (primary) and back cover images from a URL or upload.
-     *
-     * @param  array<string, mixed>  $data
-     */
-    private function syncImages(Book $book, array $data): void
-    {
-        $this->storeImage($book, 'front', true, 0, $data);
-        $this->storeImage($book, 'back', false, 1, $data);
-    }
-
-    /**
-     * Resolve a single cover slot, storing either an upload, a link or nothing.
-     *
-     * @param  array<string, mixed>  $data
-     */
-    private function storeImage(Book $book, string $position, bool $primary, int $order, array $data): void
-    {
-        $existing = $book->images()->where('is_primary', $primary)->first();
-        $file = $data[$position.'_image_file'] ?? null;
-        $url = trim((string) ($data[$position.'_image_url'] ?? ''));
-
-        if ($file instanceof UploadedFile) {
-            $path = $file->store('books', 'public');
-        } elseif ($url !== '') {
-            // The form echoes back the resolved URL for an untouched image.
-            if ($existing && $this->imageUrl($existing->path) === $url) {
-                return;
-            }
-
-            $path = $url;
-        } else {
-            $this->removeImage($existing);
-
-            return;
-        }
-
-        if ($existing && $existing->path !== $path) {
-            $this->deleteStoredFile($existing->path);
-        }
-
-        $payload = ['path' => $path, 'is_primary' => $primary, 'sort_order' => $order, 'alt_text' => $book->title];
-
-        if ($existing) {
-            $existing->update($payload);
-        } else {
-            $book->images()->create($payload);
-        }
-    }
-
-    /**
-     * Delete a stored cover and its backing file, if one exists.
-     */
-    private function removeImage(?BookImage $image): void
-    {
-        if (! $image) {
-            return;
-        }
-
-        $this->deleteStoredFile($image->path);
-        $image->delete();
-    }
-
-    /**
-     * Resolve a stored image path to a browser-displayable URL.
-     */
-    private function imageUrl(?string $path): ?string
-    {
-        if (! $path) {
-            return null;
-        }
-
-        if (Str::startsWith($path, ['http://', 'https://'])) {
-            return $path;
-        }
-
-        return Storage::disk('public')->url($path);
-    }
-
-    /**
-     * Remove an uploaded file from the public disk, leaving remote links alone.
-     */
-    private function deleteStoredFile(?string $path): void
-    {
-        if (! $path || Str::startsWith($path, ['http://', 'https://'])) {
-            return;
-        }
-
-        Storage::disk('public')->delete($path);
-    }
-
-    /**
-     * Write the on-hand figure onto the primary warehouse inventory row.
-     */
-    private function applyStock(Book $book, ?int $stock): void
-    {
-        if ($stock === null) {
-            return;
-        }
-
-        $warehouse = Warehouse::query()->orderBy('id')->first();
-
-        if (! $warehouse) {
-            return;
-        }
-
-        $book->inventories()->updateOrCreate(
-            ['warehouse_id' => $warehouse->id],
-            ['on_hand' => $stock],
-        );
-    }
-
-    /**
-     * Build a URL-safe slug that is unique across live and trashed books.
-     */
-    private function uniqueSlug(string $title): string
-    {
-        $base = Str::slug($title) ?: 'book';
-        $slug = $base;
-        $suffix = 1;
-
-        while (Book::withTrashed()->where('slug', $slug)->exists()) {
-            $slug = $base.'-'.(++$suffix);
-        }
-
-        return $slug;
     }
 }

@@ -138,11 +138,19 @@ th.an-sort[data-dir=desc]::after{content:"▼";opacity:1;font-size:9px}
 .an-state b{display:block;color:var(--ink);margin-bottom:4px;font-size:16px}
 .an-skel{border-radius:12px;min-height:200px;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--line) 80%,transparent),transparent);background-size:220% 100%;animation:sh 1.2s infinite}
 @media(max-width:1000px){.an-2{grid-template-columns:1fr}}
-/* ---- Sidebar groups ---- */
-.nav-title{margin:12px 10px 4px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8A8375;font-weight:700}
+/* ---- Sidebar groups (collapsible) ---- */
+.nav-title{display:flex;align-items:center;gap:6px;width:100%;margin:12px 0 4px;padding:2px 10px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8A8375;font-weight:700;text-align:left;border-radius:6px;transition:color var(--fast)}
+.nav-title:hover{color:#CFC8BB}
+.nav-title .caret{width:13px;height:13px;margin-left:auto;opacity:.75;transition:transform var(--fast) var(--ease)}
+.nav-group.closed .nav-title .caret{transform:rotate(-90deg)}
+.nav-sub{display:flex;flex-direction:column;gap:2px;margin-left:16px;padding-left:8px;border-left:1px solid #ffffff1f}
+nav .nav-sub a{padding-left:10px}
+.nav-group.closed .nav-sub{display:none}
 nav .nav-group:first-child .nav-title{margin-top:2px}
-.collapsed .nav-title{font-size:0;text-align:center;margin:10px 0 2px}
+.collapsed .nav-title{font-size:0;text-align:center;margin:10px 0 2px;pointer-events:none}
+.collapsed .nav-title .caret{display:none}
 .collapsed .nav-title::after{content:"•";font-size:11px}
+.collapsed .nav-sub,.collapsed .nav-group.closed .nav-sub{display:flex;margin-left:0;padding-left:0;border-left:0}
 /* ---- Header dropdown menus ---- */
 .wrap{position:relative}
 .menu{position:absolute;top:calc(100% + 10px);right:0;z-index:60;width:min(340px,calc(100vw - 28px));background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px #0000001f;padding:8px;animation:tin .18s var(--ease)}
@@ -212,6 +220,15 @@ s.cat-sub{font-weight:400}
 .row-act:hover{border-color:var(--brand);color:var(--brand-text)}
 .row-act.danger:hover{border-color:var(--bad);color:var(--bad)}
 .row-act .i{width:16px;height:16px}
+/* ---- Generic resource module ---- */
+.res-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px;border-bottom:1px solid var(--line);padding-bottom:10px}
+.res-tab{border:1.5px solid transparent;border-radius:999px;padding:6px 14px;font-size:13px;font-weight:600;color:var(--muted);transition:background var(--fast),color var(--fast)}
+.res-tab:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.res-tab[aria-pressed=true]{background:var(--ink);color:var(--accent);border-color:var(--ink)}
+.res-toolbar{margin:14px 0}
+.badge{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:600;background:var(--bg);white-space:nowrap}
+.badge.ok{border-color:color-mix(in srgb,var(--ok) 45%,var(--line));color:var(--ok)}
+.res-muted{color:var(--muted)}
 @media(max-width:720px){.field-3{grid-template-columns:1fr}}
 @media(max-width:520px){.field-2,.covers{grid-template-columns:1fr}}
 </style>

@@ -2,11 +2,16 @@
 
 namespace App\Models;
 
+use Database\Factories\PublisherFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Publisher extends Model
 {
+    /** @use HasFactory<PublisherFactory> */
+    use HasFactory;
+
     protected $fillable = ['name', 'slug', 'logo', 'description', 'contact_person', 'email', 'phone', 'address', 'website', 'is_active'];
 
     protected function casts(): array

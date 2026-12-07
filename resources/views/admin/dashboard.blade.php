@@ -29,6 +29,7 @@ const navLink=k=>`<a href="${URLS[k]||'#'}" data-go="${k}" ${k===S.view?'aria-cu
 const ST={aw:["s_aw","var(--warn)"],pr:["s_pr","var(--info)"],pk:["s_pk","var(--brand-text)"],tr:["s_tr","var(--info)"],dl:["s_dl","var(--ok)"],cx:["s_cx","var(--bad)"],fl:["s_fl","var(--bad)"]};
 const DCOLS={dl:"--ok",tr:"--info",pr:"--brand",pk:"--accent",aw:"--warn",cx:"--bad",fl:"--bad"};
 const S={view:D.module||"dashboard",range:D.range||30,chart:"line",lang:"en",theme:"light",q:""};
+const navClosed=new Set();
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const t=k=>T[S.lang][k]||k;
 const nf=n=>new Intl.NumberFormat(S.lang==="sw"?"sw-TZ":"en-TZ").format(Math.round(n)||0);
@@ -480,18 +481,208 @@ function catReset(){
  syncCatControls();loadCatalogue();
 }
 
+/* ===================== Generic admin resources ===================== */
+Object.assign(T.en,{resSub:"Create, update and remove records in this module.",resSearch:"Search",resSearchPh:"Search records…",resRows:"Rows",resNew:"New record",resEdit:"Edit",resDelete:"Delete",resActions:"Actions",resSave:"Save",resConfirm:"Delete this record? This cannot be undone.",resCreated:"Record created",resUpdated:"Record updated",resDeleted:"Record deleted",resYes:"Yes",resNo:"No",resRoles:"roles",resForbidden:"You do not have permission to view this module.",resError:"Could not load records.",resRetry:"Retry",resNone:"— None —",resInUse:"This record cannot be deleted because other records still depend on it.",resFilters:"Filters",resFiltersTitle:"Advanced filters",resApplyFilters:"Apply filters",resResetFilters:"Reset filters",resClearFilters:"Clear all",resFilterAll:"All",resFilterAny:"Any",resFilterYes:"Yes",resFilterNo:"No",resFilterFrom:"from",resFilterTo:"to",resFilterMin:"Min",resFilterMax:"Max"});
+Object.assign(T.sw,{resSub:"Unda, hariri na futa rekodi katika sehemu hii.",resSearch:"Tafuta",resSearchPh:"Tafuta rekodi…",resRows:"Safu",resNew:"Rekodi mpya",resEdit:"Hariri",resDelete:"Futa",resActions:"Vitendo",resSave:"Hifadhi",resConfirm:"Futa rekodi hii? Haiwezi kurejeshwa.",resCreated:"Rekodi imeundwa",resUpdated:"Rekodi imesasishwa",resDeleted:"Rekodi imefutwa",resYes:"Ndiyo",resNo:"Hapana",resRoles:"ruhusa",resForbidden:"Hauna ruhusa ya kuona sehemu hii.",resError:"Imeshindwa kupakia rekodi.",resRetry:"Jaribu tena",resNone:"— Hakuna —",resInUse:"Rekodi hii haiwezi kufutwa kwa sababu rekodi nyingine bado zinategemea.",resFilters:"Vichujio",resFiltersTitle:"Vichujio vya kina",resApplyFilters:"Tumia vichujio",resResetFilters:"Wezesha upya",resClearFilters:"Ondoa zote",resFilterAll:"Zote",resFilterAny:"Yoyote",resFilterYes:"Ndiyo",resFilterNo:"Hapana",resFilterFrom:"kuanzia",resFilterTo:"hadi",resFilterMin:"Kima cha chini",resFilterMax:"Kima cha juu"});
+
+const RES=D.resources||{};
+const RES_BASE=D.resourceBase||"/admin/resources";
+const RES_SIZES=[10,25,50,100];
+const RES_EDIT_ICON='<svg class="i" viewBox="0 0 24 24"><path d="M4 20h4l10-10-4-4L4 16zM14 6l4 4"/></svg>';
+const RES_DEL_ICON='<svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2M7 7l1 13h8l1-13M10 11v6M14 11v6"/></svg>';
+const R={module:null,key:null,data:null,loading:false,error:false,forbidden:false,page:1,q:"",per:25,sort:"",dir:"",filters:{},showFilters:false,timer:null,editing:null,formKey:null,saving:false,token:0,searchFocus:false};
+
+function resModules(v){return RES[v]||[]}
+function resHasModules(v){return resModules(v).length>0}
+function resActive(v){
+ const list=resModules(v);if(!list.length)return null;
+ if(R.module===v&&R.key&&list.some(r=>r.key===R.key))return R.key;
+ return list[0].key;
+}
+function resMetaLabel(v,key){const r=resModules(v).find(x=>x.key===key);return r?r.label:t(v)}
+function moduleView(v){return resHasModules(v)?resourceView(v):listView(v)}
+function resourceView(v){
+ const list=resModules(v);
+ if(!list.length)return listView(v);
+ const key=resActive(v);
+ const tabs=list.length>1?'<div class="res-tabs">'+list.map(r=>'<button type="button" class="res-tab" data-res-tab="'+r.key+'" aria-pressed="'+(r.key===key)+'">'+esc(r.label)+'</button>').join("")+'</div>':"";
+ if(v==="catalogue"&&key==="books")return tabs+catView();
+ return tabs+resBody(v,key);
+}
+function switchResource(v,key){
+ clearTimeout(R.timer);R.searchFocus=false;
+ R.token++;R.loading=false;
+ R.module=v;R.key=key;R.data=null;R.error=false;R.forbidden=false;R.page=1;R.q="";R.sort="";R.dir="";R.filters={};R.showFilters=false;
+ const q=document.getElementById("q");if(q)q.value="";
+ render();scrollTo(0,0);
+}
+function resCurrent(v,key){return R.module===v&&R.key===key}
+function resReady(v,key){return !!(R.data&&resCurrent(v,key))}
+function maybeLoadResource(){
+ const v=S.view;if(!resHasModules(v))return;
+ const key=resActive(v);if(!key)return;
+ if(v==="catalogue"&&key==="books")return;
+ if(R.loading)return;
+ if(resCurrent(v,key)&&(R.data||R.error||R.forbidden))return;
+ loadResource(key,true);
+}
+function debounceResource(){clearTimeout(R.timer);R.timer=setTimeout(()=>{if(R.key)loadResource(R.key,false)},420)}
+async function loadResource(key,reset){
+ const v=S.view;
+ const token=++R.token;
+ R.module=v;R.key=key;R.loading=true;
+ if(reset){R.data=null;R.error=false;R.forbidden=false;R.page=1;render()}
+ const p=new URLSearchParams({page:String(R.page),per:String(R.per)});
+ if(R.q)p.set("q",R.q);
+ if(R.sort){p.set("sort",R.sort);p.set("dir",R.dir||"asc")}
+ try{
+  const res=await fetch(RES_BASE+"/"+key+"?"+p.toString(),{headers:{Accept:"application/json","X-Requested-With":"XMLHttpRequest"}});
+  if(token!==R.token)return;
+  if(res.status===403){R.forbidden=true;R.error=false;R.data=null}
+  else if(!res.ok){throw new Error("HTTP "+res.status)}
+  else {const data=await res.json();if(token!==R.token)return;R.data=data;R.error=false;R.forbidden=false}
+ }catch(err){if(token!==R.token)return;R.error=true}
+ if(token!==R.token)return;
+ R.loading=false;render();
+}
+function resBody(v,key){
+ const label=resMetaLabel(v,key);
+ const current=resCurrent(v,key);
+ if(R.forbidden&&current)return '<div class="head"><div><h1>'+esc(label)+'</h1></div></div><div class="card an-state"><b>'+t("resForbidden")+'</b></div>';
+ const head='<div class="head"><div><h1>'+esc(label)+'</h1><p class="sub">'+t("resSub")+'</p></div></div>';
+ if(R.error&&current)return head+'<div class="card an-state"><b>'+t("resError")+'</b><p style="margin-top:12px"><button class="pill solid" id="res-retry">'+t("resRetry")+'</button></p></div>';
+ if(!resReady(v,key))return head+'<div class="card"><div class="an-skel" style="height:280px"></div></div>';
+ return head+resToolbar()+resTable();
+}
+function resToolbar(){
+ const can=(R.data&&R.data.can)||{};
+ return '<div class="an-toolbar res-toolbar">'
+  +'<label class="an-field" style="flex:1;min-width:220px"><span>'+t("resSearch")+'</span><input class="an-input" id="res-q" type="search" value="'+esc(R.q)+'" placeholder="'+t("resSearchPh")+'"></label>'
+  +'<label class="an-field"><span>'+t("resRows")+'</span><select class="an-select" id="res-per">'+RES_SIZES.map(n=>'<option value="'+n+'"'+(n===R.per?" selected":"")+'>'+n+'</option>').join("")+'</select></label>'
+  +'<span class="an-grow"></span>'
+  +'<div class="an-actions"><button class="pill" id="res-refresh" type="button">'+t("refresh")+'</button>'+(can.create?'<button class="pill solid" id="res-new" type="button">'+t("resNew")+'</button>':"")+'</div>'
+  +'</div>';
+}
+function resCell(r,k,f){
+ const v=r.values?r.values[k]:r[k];
+ if(f.type==="belongsTo"){
+  const lbl=r.labels&&r.labels[k]!=null?r.labels[k]:v;
+  return lbl==null||lbl===""?'<span class="res-muted">'+t("resNone")+'</span>':esc(lbl);
+ }
+ if(v==null||v==="")return '<span class="res-muted">—</span>';
+ switch(f.type){
+  case "boolean":return v?'<span class="badge ok">'+t("resYes")+'</span>':'<span class="badge">'+t("resNo")+'</span>';
+  case "money":return esc(tzs(Number(v)));
+  case "decimal":return esc(String(v));
+  case "date":return esc(String(v).slice(0,10));
+  case "datetime":return esc(String(v).replace("T"," ").slice(0,16));
+  case "select":{const o=(f.options||[]).find(x=>String(x.value)===String(v));return '<span class="badge">'+esc(o?o.label:v)+'</span>'}
+  case "json":return '<span class="res-muted">'+esc(JSON.stringify(v).slice(0,48))+'</span>';
+  case "roles":case "belongsToMany":return '<span class="badge">'+((v&&v.length)||0)+'</span>';
+  default:return esc(v);
+ }
+}
+function resTable(){
+ const schema=R.data.resource,meta=R.data.meta,rows=R.data.rows,can=R.data.can||{};
+ const fields={};schema.fields.forEach(f=>{fields[f.key]=f});
+ const cols=schema.columns;
+ const sortable=schema.sort||[];
+ const head=cols.map(k=>{const f=fields[k]||{label:k};const dir=R.sort===k?R.dir:"";const attrs=sortable.indexOf(k)>=0?' class="an-sort" data-res-sort="'+esc(k)+'"':'';return '<th'+attrs+'>'+esc(f.label)+(dir?(dir==="asc"?" ▲":" ▼"):"")+'</th>'}).join("")+'<th style="text-align:right">'+t("resActions")+'</th>';
+ const body=rows.length?rows.map(r=>{
+  const cells=cols.map(k=>'<td>'+resCell(r,k,fields[k]||{type:"text"})+'</td>').join("");
+  const acts=(can.update?'<button type="button" class="row-act" data-res-edit="'+r.id+'" title="'+t("resEdit")+'">'+RES_EDIT_ICON+'</button>':'')+(can.delete?'<button type="button" class="row-act danger" data-res-del="'+r.id+'" title="'+t("resDelete")+'">'+RES_DEL_ICON+'</button>':'');
+  return '<tr>'+cells+'<td><div class="cat-actions">'+acts+'</div></td></tr>';
+ }).join(""):'<tr><td colspan="'+(cols.length+1)+'" class="flat">'+t("none")+'</td></tr>';
+ const start=meta.total?((meta.page-1)*meta.per+1):0,end=Math.min(meta.page*meta.per,meta.total),last=meta.lastPage||1;
+ return '<div class="card"><div class="tw"><table><thead><tr>'+head+'</tr></thead><tbody>'+body+'</tbody></table></div>'
+  +'<div class="an-pager"><span>'+t("anShowing")+' '+start+'–'+end+' '+t("anOf")+' '+meta.total+' '+t("anRows")+'</span><button type="button" data-res-page="prev" '+(meta.page<=1?"disabled":"")+'>‹</button><span>'+meta.page+' / '+last+'</span><button type="button" data-res-page="next" '+(meta.page>=last?"disabled":"")+'>›</button></div></div>';
+}
+function resField(f,record){
+ const id="rf-"+f.key;
+ const val=record&&record.values?record.values[f.key]:(f.type==="boolean"?0:"");
+ const must=(!record&&f.requiredOnCreate)||f.required;
+ const req=must?" required":"";
+ const star=must?" *":"";
+ if(f.type==="boolean")return '<label class="check"><input type="checkbox" id="'+id+'" data-rf="'+esc(f.key)+'" '+(val?'checked':'')+'><span>'+esc(f.label)+'</span></label>';
+ if(f.type==="select"){const opts=(f.options||[]).map(o=>'<option value="'+esc(o.value)+'"'+(String(o.value)===String(val)?" selected":"")+'>'+esc(o.label)+'</option>').join("");return '<div class="field"><label for="'+id+'">'+esc(f.label)+star+'</label><select id="'+id+'" data-rf="'+esc(f.key)+'"'+req+'>'+opts+'</select></div>'}
+ if(f.type==="belongsTo"){const opts='<option value="">'+t("resNone")+'</option>'+(f.options||[]).map(o=>'<option value="'+esc(o.value)+'"'+(String(o.value)===String(val)?" selected":"")+'>'+esc(o.label)+'</option>').join("");return '<div class="field"><label for="'+id+'">'+esc(f.label)+star+'</label><select id="'+id+'" data-rf="'+esc(f.key)+'"'+req+'>'+opts+'</select></div>'}
+ if(f.type==="belongsToMany"||f.type==="roles"){const sel=(val||[]).map(String);const opts=(f.options||[]).map(o=>'<option value="'+esc(o.value)+'"'+(sel.indexOf(String(o.value))>=0?" selected":"")+'>'+esc(o.label)+'</option>').join("");return '<div class="field"><label for="'+id+'">'+esc(f.label)+'</label><select id="'+id+'" data-rf="'+esc(f.key)+'" multiple size="5">'+opts+'</select></div>'}
+ if(f.type==="textarea"||f.type==="json"){const text=f.type==="json"&&val!=null&&val!==""?(typeof val==="string"?val:JSON.stringify(val,null,2)):"";return '<div class="field"><label for="'+id+'">'+esc(f.label)+star+'</label><textarea id="'+id+'" data-rf="'+esc(f.key)+'" rows="'+(f.type==="json"?5:3)+'"'+req+'>'+esc(text)+'</textarea></div>'}
+ if(f.type==="password")return '<div class="field"><label for="'+id+'">'+esc(f.label)+star+'</label><input id="'+id+'" data-rf="'+esc(f.key)+'" type="password" autocomplete="new-password"'+req+' placeholder="'+(record?"Leave blank to keep current":"")+'"></div>';
+ const type=f.type==="email"?"email":f.type==="url"?"url":f.type==="date"?"date":f.type==="datetime"?"datetime-local":(f.type==="number"||f.type==="money"||f.type==="decimal")?"number":"text";
+ const step=f.type==="money"?' step="0.01"':f.type==="decimal"?' step="0.001"':"";
+ return '<div class="field"><label for="'+id+'">'+esc(f.label)+star+'</label><input id="'+id+'" data-rf="'+esc(f.key)+'" type="'+type+'" value="'+esc(val==null?"":val)+'"'+step+req+'></div>';
+}
+function openResourceForm(record){
+ if(!resReady(S.view,resActive(S.view)))return;
+ document.querySelectorAll("[data-res-overlay]").forEach(m=>m.remove());
+ R.editing=record||null;R.formKey=R.key;
+ const schema=R.data.resource;
+ const title=(record?t("resEdit"):t("resNew"))+" · "+schema.singular;
+ const fields=schema.fields.map(f=>resField(f,record)).join("");
+ const html='<div class="overlay center open" data-res-overlay aria-hidden="false"><div class="modal-scrim" data-res-close></div><div class="modal" data-size="lg" role="dialog" aria-modal="true"><div class="modal-head"><h2>'+esc(title)+'</h2><button type="button" class="icon-btn" data-res-close aria-label="'+t("mClose")+'">✕</button></div><form class="modal-form" data-res-form novalidate>'+fields+'<p class="modal-note cat-error" data-res-error hidden></p><div class="modal-foot"><button type="button" class="pill" data-res-close>'+t("mCancel")+'</button><button type="submit" class="pill solid">'+t("resSave")+'</button></div></form></div></div>';
+ const host=document.createElement("div");host.innerHTML=html;const overlay=host.firstElementChild;document.body.appendChild(overlay);document.body.style.overflow="hidden";
+ const first=overlay.querySelector("input,select,textarea");if(first)first.focus();
+}
+function closeResourceModal(){document.querySelectorAll("[data-res-overlay]").forEach(m=>m.remove());document.body.style.overflow=""}
+function resFormError(f,msg){const el=f.querySelector("[data-res-error]");if(el){el.textContent=msg;el.hidden=false}}
+function resFind(id){const rows=(R.data&&R.data.rows)||[];return rows.find(r=>String(r.id)===String(id))||null}
+async function submitResource(f){
+ if(R.saving||!R.data)return;
+ const key=R.formKey,record=R.editing,schema=R.data.resource;
+ const payload={};
+ schema.fields.forEach(field=>{
+  const el=f.querySelector('[data-rf="'+field.key+'"]');if(!el)return;
+  if(field.type==="boolean"){payload[field.key]=el.checked?1:0;return}
+  if(field.type==="belongsToMany"||field.type==="roles"){payload[field.key]=[...el.selectedOptions].map(o=>Number(o.value));return}
+  const v=el.value;
+  if(field.type==="password"&&v==="")return;
+  if(v===""){if(field.nullable)payload[field.key]=null;return}
+  payload[field.key]=v;
+ });
+ const btn=f.querySelector("[type=submit]");if(btn)btn.disabled=true;R.saving=true;
+ const url=RES_BASE+"/"+key+(record?"/"+record.id:"");
+ try{
+  const res=await fetch(url,{method:record?"PUT":"POST",headers:{Accept:"application/json","Content-Type":"application/json","X-Requested-With":"XMLHttpRequest","X-CSRF-TOKEN":CAT_CSRF()},body:JSON.stringify(payload)});
+  if(res.status===422){const j=await res.json();const e=j&&j.errors?Object.values(j.errors)[0]:null;resFormError(f,e&&e[0]?e[0]:(j&&j.message?j.message:t("catInvalid")));return}
+  if(res.status===403){resFormError(f,t("catForbidden"));return}
+  if(!res.ok)throw new Error("HTTP "+res.status);
+  closeResourceModal();R.editing=null;
+  toast(t(record?"resUpdated":"resCreated"),1);
+  R.data=null;await loadResource(key,true);
+ }catch(err){resFormError(f,t("catError"))}
+ finally{R.saving=false;if(btn)btn.disabled=false}
+}
+async function deleteResource(id){
+ const key=R.key;if(!key)return;
+ if(!window.confirm(t("resConfirm")))return;
+ try{
+  const res=await fetch(RES_BASE+"/"+key+"/"+id,{method:"DELETE",headers:{Accept:"application/json","X-Requested-With":"XMLHttpRequest","X-CSRF-TOKEN":CAT_CSRF()}});
+  if(res.status===403){toast(t("catForbidden"));return}
+  if(res.status===409){toast(t("resInUse"));return}
+  if(!res.ok)throw new Error("HTTP "+res.status);
+  toast(t("resDeleted"),1);R.data=null;await loadResource(key,true);
+ }catch(err){toast(t("catError"))}
+}
+function sortResource(k){if(R.sort===k)R.dir=R.dir==="asc"?"desc":"asc";else{R.sort=k;R.dir="asc"}R.page=1;if(R.key)loadResource(R.key,false)}
+function pageResource(d){const meta=R.data&&R.data.meta;if(!meta)return;const p=R.page+(d==="next"?1:-1);if(p<1||p>meta.lastPage)return;R.page=p;loadResource(R.key,false)}
+
 function render(){
  document.documentElement.lang=S.lang;
- $("#nav").innerHTML=`<div class="nav-group">${navLink("dashboard")}</div>`+NAV_GROUPS.map(g=>`<div class="nav-group"><p class="nav-title">${t(g[0])}</p>${g[1].map(navLink).join("")}</div>`).join("");
- $("#view").innerHTML=S.view==="dashboard"?dashboardView():S.view==="catalogue"?catView():listView(S.view);
+ $("#nav").innerHTML=`<div class="nav-group">${navLink("dashboard")}</div>`+NAV_GROUPS.map(g=>{const closed=navClosed.has(g[0]);return `<div class="nav-group${closed?" closed":""}" data-nav-group="${g[0]}"><button type="button" class="nav-title" aria-expanded="${closed?"false":"true"}">${t(g[0])}<svg class="i caret" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button><div class="nav-sub">${g[1].map(navLink).join("")}</div></div>`}).join("");
+ $("#view").innerHTML=S.view==="dashboard"?dashboardView():moduleView(S.view);
  $("#q").placeholder=t("search");
+ if(R.searchFocus){const s=document.getElementById("res-q");if(s){s.focus();const n=s.value.length;try{s.setSelectionRange(n,n)}catch(err){}}R.searchFocus=false}
  $$("[data-lang]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.lang===S.lang));
  translateDom();
  renderNotifications();
  document.title="Nakala Supply – "+t(S.view);
  if(S.view==="dashboard")mountAnalytics();
- else if(S.view==="catalogue"){if(window.NSAnalytics)window.NSAnalytics.destroyAll();maybeLoadCatalogue()}
- else if(window.NSAnalytics)window.NSAnalytics.destroyAll();
+ else{
+  if(window.NSAnalytics)window.NSAnalytics.destroyAll();
+  if(S.view==="catalogue"&&resActive("catalogue")==="books")maybeLoadCatalogue();
+  maybeLoadResource();
+ }
 }
 function translateDom(){$$("[data-i18n]").forEach(e=>e.textContent=t(e.dataset.i18n));$$("[data-i18n-ph]").forEach(e=>e.placeholder=t(e.dataset.i18nPh));$$("[data-i18n-aria]").forEach(e=>e.setAttribute("aria-label",t(e.dataset.i18nAria)))}
 let notifCleared=false;
@@ -512,12 +703,13 @@ function toggleMenu(id,btn){const m=document.getElementById(id);if(!m)return;con
 function openModal(id){const m=document.getElementById(id);if(!m)return;closeMenus();m.classList.add("open");m.setAttribute("aria-hidden","false");document.body.style.overflow="hidden"}
 function closeModal(m){if(!m)return;m.classList.remove("open");m.setAttribute("aria-hidden","true");if(!document.querySelector(".overlay.open"))document.body.style.overflow=""}
 function toast(m,ok){const e=document.createElement("div");e.className="toast"+(ok?" ok":"");e.textContent=m;$("#toasts").append(e);setTimeout(()=>e.remove(),4000)}
-function go(v){if(!URLS[v])return;S.view=v;S.q="";$("#q").value="";$("#app").classList.remove("open");closeMenus();history.pushState({view:v},"",URLS[v]);render();scrollTo(0,0)}
+function go(v){if(!URLS[v])return;clearTimeout(R.timer);R.searchFocus=false;S.view=v;S.q="";R.token++;R.loading=false;R.module=v;R.key=null;R.data=null;R.error=false;R.forbidden=false;R.page=1;R.q="";R.sort="";R.dir="";R.filters={};R.showFilters=false;NAV_GROUPS.forEach(g=>{if(g[1].includes(v))navClosed.delete(g[0])});$("#q").value="";$("#app").classList.remove("open");closeMenus();history.pushState({view:v},"",URLS[v]);render();scrollTo(0,0)}
 document.addEventListener("click",e=>{
  const g=e.target.closest("[data-go]");
  if(g){if(g.tagName==="A"&&(e.metaKey||e.ctrlKey||e.shiftKey||e.button!==0))return;e.preventDefault();go(g.dataset.go);return}
  const b=e.target.closest("button");if(!b)return;
- if(b.dataset.anChart){A.chart=b.dataset.anChart;render()}
+ if(b.classList.contains("nav-title")){const grp=b.closest(".nav-group");const closed=grp.classList.toggle("closed");b.setAttribute("aria-expanded",String(!closed));if(grp.dataset.navGroup){closed?navClosed.add(grp.dataset.navGroup):navClosed.delete(grp.dataset.navGroup)}}
+ else if(b.dataset.anChart){A.chart=b.dataset.anChart;render()}
  else if(b.dataset.anCompare!==undefined){A.compare=b.dataset.anCompare==="1";loadAnalytics()}
  else if(b.dataset.anPage){A.table.page+=(b.dataset.anPage==="next"?1:-1);renderTableParts()}
  else if(b.id==="an-reset"){A.range="30d";A.status="all";A.category="all";A.compare=true;A.chart="area";A.table={sort:"revenue",dir:"desc",page:1,per:10,q:""};loadAnalytics()}
@@ -580,13 +772,35 @@ document.addEventListener("input",e=>{if(e.target.id==="an-search"){A.table.q=e.
  else if(e.target.id==="cat-q"){C.filters.q=e.target.value;C.filters.page=1;debounceCatalogue()}
  else if(e.target.dataset&&e.target.dataset.imgUrl){catImgPreview(e.target.dataset.imgUrl,e.target.value.trim())}});
 document.addEventListener("submit",e=>{const f=e.target.closest("[data-catalogue-form]");if(!f)return;e.preventDefault();submitCatalogue(f)});
+document.addEventListener("click",e=>{
+ const tab=e.target.closest("[data-res-tab]");
+ if(tab){e.preventDefault();switchResource(S.view,tab.dataset.resTab);return}
+ const closer=e.target.closest("[data-res-close]");
+ if(closer){e.preventDefault();closeResourceModal();return}
+ const th=e.target.closest("[data-res-sort]");
+ if(th){e.preventDefault();if(R.data)sortResource(th.dataset.resSort);return}
+ const pg=e.target.closest("[data-res-page]");
+ if(pg){e.preventDefault();if(R.data)pageResource(pg.dataset.resPage);return}
+ const b=e.target.closest("button");if(!b)return;
+ if(b.id==="res-new"){e.preventDefault();openResourceForm(null)}
+ else if(b.id==="res-refresh"){e.preventDefault();if(R.key)loadResource(R.key,false)}
+ else if(b.id==="res-retry"){e.preventDefault();if(R.key)loadResource(R.key,true)}
+ else if(b.dataset.resEdit){e.preventDefault();openResourceForm(resFind(b.dataset.resEdit))}
+ else if(b.dataset.resDel){e.preventDefault();deleteResource(b.dataset.resDel)}
+});
+document.addEventListener("input",e=>{if(e.target.id==="res-q"){R.q=e.target.value;R.page=1;R.searchFocus=true;debounceResource()}});
+document.addEventListener("change",e=>{if(e.target.id==="res-per"){R.per=Number(e.target.value)||25;R.page=1;if(R.key)loadResource(R.key,false)}});
+document.addEventListener("submit",e=>{const f=e.target.closest("[data-res-form]");if(!f)return;e.preventDefault();submitResource(f)});
 $("#scrim").onclick=()=>$("#app").classList.remove("open");
-$("#q").addEventListener("input",e=>{S.q=e.target.value;if(S.view==="dashboard")return;render();$("#q").focus()});
+$("#q").addEventListener("input",e=>{
+ if(resHasModules(S.view)&&!(S.view==="catalogue"&&resActive("catalogue")==="books")){R.q=e.target.value;R.page=1;debounceResource();return}
+ S.q=e.target.value;if(S.view==="dashboard")return;render();$("#q").focus();
+});
 const savedLang=load("ns-lang");S.lang=savedLang||((navigator.language||"").startsWith("sw")?"sw":"en");
 S.theme=load("ns-theme")||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light");
 document.documentElement.dataset.theme=S.theme;
 const PATH2VIEW={};Object.keys(URLS).forEach(k=>{try{PATH2VIEW[new URL(URLS[k],location.origin).pathname]=k}catch(e){}});
-window.addEventListener("popstate",e=>{const v=(e.state&&e.state.view)||PATH2VIEW[location.pathname]||"dashboard";if(v!==S.view){S.view=v;S.q="";$("#q").value="";render();scrollTo(0,0)}});
+window.addEventListener("popstate",e=>{const v=(e.state&&e.state.view)||PATH2VIEW[location.pathname]||"dashboard";if(v!==S.view){S.view=v;S.q="";R.token++;R.loading=false;R.module=v;R.key=null;R.data=null;R.error=false;R.forbidden=false;R.page=1;R.q="";R.sort="";R.dir="";R.filters={};R.showFilters=false;$("#q").value="";render();scrollTo(0,0)}});
 render();
 </script>
 @endpush

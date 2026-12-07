@@ -2,11 +2,15 @@
 
 namespace App\Services;
 
+use App\Enums\OrderStatus;
+use App\Enums\PaymentStatus;
 use App\Models\Category;
 use App\Models\Order;
 use App\Models\User;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -24,25 +28,44 @@ class AnalyticsService
     /** @var array<int, string> */
     public const GRANULARITIES = ['auto', 'hour', 'day', 'week', 'month', 'quarter'];
 
-    /** @var array<string, array<int, string>> */
-    private const PAYMENT_GROUPS = [
-        'paid' => ['paid'],
-        'pending' => ['pending', 'initiated', 'awaiting_confirmation'],
-        'failed' => ['failed', 'cancelled'],
-        'refunded' => ['refunded', 'partially_refunded'],
-    ];
-
     /**
      * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
      */
-    public function payload(array $filters): array
+    public function payload(array $filters, bool $fresh = false): array
     {
         $period = $this->resolvePeriod($filters);
         $status = $this->normaliseStatus($filters['status'] ?? 'all');
         $category = $this->normaliseCategory($filters['category'] ?? 'all');
         $granularity = $this->resolveGranularity($filters['granularity'] ?? 'auto', $period);
         $compare = filter_var($filters['compare'] ?? true, FILTER_VALIDATE_BOOLEAN);
+
+        $cacheKey = sprintf(
+            'analytics:%s:%s:%s:%s:%s:%s:%d',
+            $period['range'],
+            $period['from']->toDateString(),
+            $period['to']->toDateString(),
+            $status,
+            $category,
+            $granularity,
+            $compare ? 1 : 0,
+        );
+
+        $compute = fn (): array => $this->buildPayload($period, $status, $category, $granularity, $compare);
+
+        if ($fresh || app()->runningUnitTests()) {
+            return $compute();
+        }
+
+        return Cache::remember($cacheKey, now()->addSeconds(60), $compute);
+    }
+
+    /**
+     * @param  array{range: string, label: string, from: Carbon, to: Carbon, prevFrom: Carbon, prevTo: Carbon}  $period
+     * @return array<string, mixed>
+     */
+    private function buildPayload(array $period, string $status, string $category, string $granularity, bool $compare): array
+    {
 
         $current = $this->orders($period['from'], $period['to'], $status, $category);
         $previous = $this->orders($period['prevFrom'], $period['prevTo'], $status, $category);
@@ -213,7 +236,7 @@ class AnalyticsService
 
     private function normaliseStatus(mixed $status): string
     {
-        return is_string($status) && array_key_exists($status, Order::STATUS_GROUPS) ? $status : 'all';
+        return is_string($status) && array_key_exists($status, OrderStatus::groups()) ? $status : 'all';
     }
 
     private function normaliseCategory(mixed $category): string
@@ -230,7 +253,7 @@ class AnalyticsService
     {
         return Order::query()
             ->whereBetween('created_at', [$from, $to])
-            ->when($status !== 'all', fn ($q) => $q->whereIn('status', Order::STATUS_GROUPS[$status]))
+            ->when($status !== 'all', fn ($q) => $q->whereIn('status', OrderStatus::groups()[$status]))
             ->when($category !== 'all', fn ($q) => $q->whereHas(
                 'items.book.categories',
                 fn ($c) => $c->where('slug', $category)
@@ -333,11 +356,12 @@ class AnalyticsService
      */
     private function kpis(Collection $current, Collection $previous, array $period): array
     {
-        $metric = function (Collection $rows): array {
-            $paid = $rows->where('payment_status', 'paid');
+        $groups = OrderStatus::groups();
+        $metric = function (Collection $rows) use ($groups): array {
+            $paid = $rows->where('payment_status', PaymentStatus::Paid->value);
             $revenue = (float) $paid->sum(fn (Order $o): float => (float) $o->grand_total);
-            $completed = $rows->filter(fn (Order $o): bool => in_array($o->status, Order::STATUS_GROUPS['dl'], true))->count();
-            $pending = $rows->filter(fn (Order $o): bool => in_array($o->status, array_merge(Order::STATUS_GROUPS['aw'], Order::STATUS_GROUPS['pr'], Order::STATUS_GROUPS['pk']), true))->count();
+            $completed = $rows->filter(fn (Order $o): bool => in_array($o->status, $groups['dl'], true))->count();
+            $pending = $rows->filter(fn (Order $o): bool => in_array($o->status, array_merge($groups['aw'], $groups['pr'], $groups['pk']), true))->count();
 
             return [
                 'orders' => $rows->count(),
@@ -412,25 +436,14 @@ class AnalyticsService
      */
     private function statusDistribution(Collection $current): array
     {
-        $keys = array_keys(Order::STATUS_GROUPS);
+        $keys = array_keys(OrderStatus::groups());
         $counts = array_fill_keys($keys, 0);
 
         foreach ($current as $order) {
-            $counts[$this->statusKey($order->status)]++;
+            $counts[OrderStatus::groupKey($order->status)]++;
         }
 
         return ['keys' => $keys, 'counts' => array_values($counts), 'total' => $current->count()];
-    }
-
-    private function statusKey(string $status): string
-    {
-        foreach (Order::STATUS_GROUPS as $key => $states) {
-            if (in_array($status, $states, true)) {
-                return $key;
-            }
-        }
-
-        return 'aw';
     }
 
     /**
@@ -439,12 +452,13 @@ class AnalyticsService
      */
     private function paymentDistribution(Collection $current): array
     {
+        $paymentGroups = PaymentStatus::groups();
         $counts = [];
-        foreach (self::PAYMENT_GROUPS as $group => $states) {
+        foreach ($paymentGroups as $group => $states) {
             $counts[$group] = $current->filter(fn (Order $o): bool => in_array($o->payment_status, $states, true))->count();
         }
 
-        return ['keys' => array_keys(self::PAYMENT_GROUPS), 'counts' => array_values($counts)];
+        return ['keys' => array_keys($paymentGroups), 'counts' => array_values($counts)];
     }
 
     /**
@@ -477,21 +491,29 @@ class AnalyticsService
      */
     private function bookTable(array $period, string $status, string $category): array
     {
-        $completed = $this->sqlIn(Order::STATUS_GROUPS['dl']);
-        $pending = $this->sqlIn(array_merge(Order::STATUS_GROUPS['aw'], Order::STATUS_GROUPS['pr'], Order::STATUS_GROUPS['pk']));
-        $failed = $this->sqlIn(Order::STATUS_GROUPS['fl']);
+        $groups = OrderStatus::groups();
+        $completedValues = $groups['dl'];
+        $pendingValues = array_merge($groups['aw'], $groups['pr'], $groups['pk']);
+        $failedValues = $groups['fl'];
+
+        $completedPlaceholders = $this->placeholders($completedValues);
+        $pendingPlaceholders = $this->placeholders($pendingValues);
+        $failedPlaceholders = $this->placeholders($failedValues);
 
         $rows = $this->baseItemQuery($period['from'], $period['to'], $status, $category)
-            ->selectRaw("
+            ->selectRaw(
+                "
                 oi.book_title as title,
                 coalesce(c.name, 'Uncategorised') as category,
                 count(distinct o.id) as orders,
                 sum(oi.quantity) as units,
                 {$this->paidRevenue()} as revenue,
-                count(distinct case when o.status in ({$completed}) then o.id end) as completed,
-                count(distinct case when o.status in ({$pending}) then o.id end) as pending,
-                count(distinct case when o.status in ({$failed}) then o.id end) as failed
-            ")
+                count(distinct case when o.status in ({$completedPlaceholders}) then o.id end) as completed,
+                count(distinct case when o.status in ({$pendingPlaceholders}) then o.id end) as pending,
+                count(distinct case when o.status in ({$failedPlaceholders}) then o.id end) as failed
+                ",
+                array_merge($completedValues, $pendingValues, $failedValues)
+            )
             ->groupBy('oi.book_title', 'category')
             ->orderByDesc('revenue')
             ->limit(200)
@@ -526,23 +548,23 @@ class AnalyticsService
         ];
     }
 
-    private function baseItemQuery(Carbon $from, Carbon $to, string $status, string $category)
+    private function baseItemQuery(Carbon $from, Carbon $to, string $status, string $category): QueryBuilder
     {
         return DB::table('order_items as oi')
             ->join('orders as o', 'o.id', '=', 'oi.order_id')
             ->leftJoin(DB::raw('(select book_id, min(category_id) as cat from book_category group by book_id) as pc'), 'pc.book_id', '=', 'oi.book_id')
             ->leftJoin('categories as c', 'c.id', '=', 'pc.cat')
             ->whereBetween('o.created_at', [$from, $to])
-            ->when($status !== 'all', fn ($q) => $q->whereIn('o.status', Order::STATUS_GROUPS[$status]))
+            ->when($status !== 'all', fn ($q) => $q->whereIn('o.status', OrderStatus::groups()[$status]))
             ->when($category !== 'all', fn ($q) => $q->where('c.slug', $category));
     }
 
     /**
-     * @return array<int, string>
+     * @param  list<string>  $values
      */
-    private function sqlIn(array $values): string
+    private function placeholders(array $values): string
     {
-        return collect($values)->map(fn (string $v): string => "'".str_replace("'", "''", $v)."'")->implode(',');
+        return implode(',', array_fill(0, count($values), '?'));
     }
 
     /**
@@ -560,14 +582,22 @@ class AnalyticsService
     private function comparison(string $status, string $category): array
     {
         $today = Carbon::today();
+        $groups = OrderStatus::groups();
 
-        $window = function (Carbon $from, Carbon $to) use ($status, $category): array {
-            $rows = $this->orders($from, $to, $status, $category);
-            $paid = $rows->where('payment_status', 'paid');
+        $window = function (Carbon $from, Carbon $to) use ($status, $category, $groups): array {
+            $row = Order::query()
+                ->whereBetween('created_at', [$from, $to])
+                ->when($status !== 'all', fn ($q) => $q->whereIn('status', $groups[$status]))
+                ->when($category !== 'all', fn ($q) => $q->whereHas(
+                    'items.book.categories',
+                    fn ($c) => $c->where('slug', $category)
+                ))
+                ->selectRaw('count(*) as orders_count, coalesce(sum(case when payment_status = ? then grand_total else 0 end), 0) as paid_revenue', [PaymentStatus::Paid->value])
+                ->first();
 
             return [
-                'orders' => $rows->count(),
-                'revenue' => (float) $paid->sum(fn (Order $o): float => (float) $o->grand_total),
+                'orders' => (int) ($row?->orders_count ?? 0),
+                'revenue' => (float) ($row?->paid_revenue ?? 0),
             ];
         };
 
@@ -685,12 +715,13 @@ class AnalyticsService
             }
         }
 
+        $groups = OrderStatus::groups();
         $recentFrom = $period['to']->copy()->subDays(6)->startOfDay();
         $prevFrom = $recentFrom->copy()->subDays(7);
         $recent7 = $current->filter(fn (Order $o): bool => $o->created_at->gte($recentFrom))->count();
         $prev7 = Order::query()
             ->whereBetween('created_at', [$prevFrom, $recentFrom->copy()->subSecond()])
-            ->when($status !== 'all', fn ($q) => $q->whereIn('status', Order::STATUS_GROUPS[$status]))
+            ->when($status !== 'all', fn ($q) => $q->whereIn('status', $groups[$status]))
             ->when($category !== 'all', fn ($q) => $q->whereHas('items.book.categories', fn ($c) => $c->where('slug', $category)))
             ->count();
 
@@ -723,10 +754,11 @@ class AnalyticsService
      */
     private function funnel(Collection $current): array
     {
+        $groups = OrderStatus::groups();
         $placed = $current->count();
-        $paid = $current->where('payment_status', 'paid')->count();
-        $dispatched = $current->filter(fn (Order $o): bool => in_array($o->status, array_merge(Order::STATUS_GROUPS['tr'], Order::STATUS_GROUPS['dl']), true))->count();
-        $delivered = $current->filter(fn (Order $o): bool => in_array($o->status, Order::STATUS_GROUPS['dl'], true))->count();
+        $paid = $current->where('payment_status', PaymentStatus::Paid->value)->count();
+        $dispatched = $current->filter(fn (Order $o): bool => in_array($o->status, array_merge($groups['tr'], $groups['dl']), true))->count();
+        $delivered = $current->filter(fn (Order $o): bool => in_array($o->status, $groups['dl'], true))->count();
 
         return [
             'stages' => ['Placed', 'Paid', 'Dispatched', 'Delivered'],

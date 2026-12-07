@@ -2,15 +2,23 @@
 
 namespace App\Models;
 
+use App\Enums\BookStatus;
+use Database\Factories\BookFactory;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class Book extends Model
 {
-    use SoftDeletes;
+    /** @use HasFactory<BookFactory> */
+    use HasFactory, SoftDeletes;
 
     /**
      * Deterministic cover palettes used to render generated storefront artwork.
@@ -78,16 +86,34 @@ class Book extends Model
         return (string) ($this->sale_price ?? $this->price);
     }
 
-    public function scopePublished($q)
+    #[Scope]
+    protected function published(Builder $query): Builder
     {
-        return $q->where('status', 'published');
+        return $query->where('status', BookStatus::Published->value);
     }
 
-    public function scopeWithReviewAggregates($q)
+    #[Scope]
+    protected function withReviewAggregates(Builder $query): Builder
     {
-        return $q
+        return $query
             ->withCount(['reviews' => fn ($r) => $r->where('status', 'approved')])
             ->withAvg(['reviews' => fn ($r) => $r->where('status', 'approved')], 'rating');
+    }
+
+    /**
+     * Resolve the public URL for a stored cover path or external URL.
+     */
+    public static function resolveImageUrl(?string $path): ?string
+    {
+        if (! $path) {
+            return null;
+        }
+
+        if (Str::startsWith($path, ['http://', 'https://'])) {
+            return $path;
+        }
+
+        return Storage::disk('public')->url($path);
     }
 
     /**
@@ -100,9 +126,14 @@ class Book extends Model
         $price = (float) $this->effective_price;
         $old = (float) $this->price;
         $discount = $this->sale_price && $old > 0 ? (int) round((1 - $price / $old) * 100) : 0;
+        $primaryPath = $this->relationLoaded('images')
+            ? ($this->images->firstWhere('is_primary', true)?->path ?? $this->images->first()?->path)
+            : null;
 
         return [
             'id' => $this->id,
+            'slug' => $this->slug,
+            'url' => route('books.show', $this->slug),
             'title' => $this->title,
             'author' => $this->authors->pluck('name')->join(', ') ?: 'Nakala Supply',
             'kicker' => $this->subtitle ?: ($this->format ?: 'Nakala Supply'),
@@ -111,6 +142,7 @@ class Book extends Model
             'rating' => round((float) ($this->reviews_avg_rating ?? 4.7), 1),
             'reviews' => (int) ($this->reviews_count ?? 0),
             'tag' => $discount > 0 ? '-'.$discount.'%' : null,
+            'coverUrl' => self::resolveImageUrl($primaryPath),
             'cover' => self::STOREFRONT_COVERS[$this->id % count(self::STOREFRONT_COVERS)],
         ];
     }
